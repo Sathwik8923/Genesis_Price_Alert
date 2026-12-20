@@ -1,7 +1,19 @@
 import { API_BASE } from "../api";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
+import { formatPrice } from "../utils";
+
+const STORES = ['Amazon', 'Flipkart', 'Croma', 'Reliance Digital'];
+// Example searches shown as clickable chips. Edit this list to products that return good results in all stores.
+const EXAMPLES = ['Samsung Galaxy S25', 'OnePlus Nord CE6 Lite', 'iPhone 16', 'Sony WH-1000XM5'];
+const STEPS = [
+    { title: 'Search once', text: 'We check Amazon, Flipkart, Croma and Reliance Digital for you.' },
+    { title: 'Set a target price', text: 'Track any product and tell us the price you are waiting for.' },
+    { title: 'Get an email', text: 'Prices are re-checked every 30 minutes. When one reaches your target, you get an email.' },
+];
+
+const storeClass = (website) => `dh-store-${String(website).toLowerCase().replace(/[^a-z]/g, '')}`;
 
 // ✅ Inline modal — no prompt() or alert() anywhere
 const TrackModal = ({ detail, onConfirm, onCancel }) => {
@@ -27,7 +39,7 @@ const TrackModal = ({ detail, onConfirm, onCancel }) => {
 
                 <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 mb-5 flex items-center justify-between">
                     <span className="text-slate-600 font-semibold text-sm">Current Price</span>
-                    <span className="text-2xl font-extrabold text-[#0f172a]">₹{detail.price}</span>
+                    <span className="text-2xl font-extrabold text-[#0f172a]">{formatPrice(detail.price)}</span>
                 </div>
 
                 <label className="block text-sm font-bold text-slate-700 mb-2">Your Target Price (₹)</label>
@@ -67,10 +79,12 @@ const Searching = () => {
     const [isPending, setIsPending] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
     const [trackingModal, setTrackingModal] = useState(null);
+    const [sortBy, setSortBy] = useState('relevance'); // 'relevance' (server order) | 'price'
     const navigate = useNavigate();
 
-    const handleClick = async () => {
-        if (!name.trim()) {
+    const runSearch = async (query) => {
+        const q = (query || '').trim();
+        if (!q) {
             setErrorMsg('Please enter something to search !');
             return;
         }
@@ -80,13 +94,14 @@ const Searching = () => {
             const response = await fetch(`${API_BASE}/search`, {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name })
+                body: JSON.stringify({ name: q })
             });
             const data = await response.json();
             if (data.error) {
                 setErrorMsg(data.error);
             } else {
                 setDetails(data);
+                setSortBy('relevance');
                 if (data.length === 0) setErrorMsg('No products found. Try a different search term.');
             }
         } catch (err) {
@@ -96,9 +111,23 @@ const Searching = () => {
         }
     };
 
+    const handleClick = () => runSearch(name);
+
     const handleKeyDown = (e) => {
         if (e.key === 'Enter') handleClick();
     };
+
+    const pickExample = (example) => {
+        setName(example);
+        runSearch(example);
+    };
+
+    // The server already returns the best matches of every store first.
+    // "Price" only re-orders a copy for display.
+    const shown = useMemo(
+        () => (sortBy === 'price' ? [...details].sort((a, b) => a.price - b.price) : details),
+        [details, sortBy]
+    );
 
     const openTrackModal = (detail) => {
         const token = localStorage.getItem("token");
@@ -150,7 +179,7 @@ const Searching = () => {
                     Find the <span className="text-[#10b981]">Best Price</span> in Seconds
                 </h1>
                 <p className="text-lg md:text-xl font-semibold text-slate-600 max-w-2xl mx-auto">
-                    Search millions of products across Amazon, Flipkart, Croma and more.
+                    Compare prices across Amazon, Flipkart, Croma and Reliance Digital, then get an email when a price drops.
                 </p>
             </div>
 
@@ -158,7 +187,7 @@ const Searching = () => {
                 <div className="dh-search-box">
                     <input
                         type="text"
-                        placeholder="Search for products (e.g. iPhone 15, Nike Shoes)..."
+                        placeholder="Search electronics (e.g. Samsung Galaxy S25, Sony WH-1000XM5)..."
                         value={name}
                         onChange={(e) => {
                             setName(e.target.value);
@@ -173,14 +202,63 @@ const Searching = () => {
                 {errorMsg && <div className="dh-search-error">{errorMsg}</div>}
             </div>
 
+            <div className="dh-stores">
+                <span>Compares</span>
+                {STORES.map((store) => (
+                    <span key={store} className="dh-store-pill">{store}</span>
+                ))}
+            </div>
+
+            {isPending && (
+                <p className="dh-loading-note">Checking all four stores. This can take up to 30 seconds.</p>
+            )}
+
+            {details.length === 0 && !isPending && (
+                <>
+                    <div className="dh-examples">
+                        <span>Try:</span>
+                        {EXAMPLES.map((example) => (
+                            <button key={example} type="button" className="dh-chip" onClick={() => pickExample(example)}>
+                                {example}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="dh-steps">
+                        {STEPS.map((step, i) => (
+                            <div className="dh-step" key={step.title}>
+                                <div className="dh-step-num">{i + 1}</div>
+                                <h3>{step.title}</h3>
+                                <p>{step.text}</p>
+                            </div>
+                        ))}
+                    </div>
+                </>
+            )}
+
+            {details.length > 0 && (
+                <div className="dh-results-bar">
+                    <span>{details.length} results</span>
+                    <div className="dh-sort">
+                        <span>Sort by</span>
+                        <button type="button" className={sortBy === 'relevance' ? 'active' : ''} onClick={() => setSortBy('relevance')}>
+                            Best match
+                        </button>
+                        <button type="button" className={sortBy === 'price' ? 'active' : ''} onClick={() => setSortBy('price')}>
+                            Price: low to high
+                        </button>
+                    </div>
+                </div>
+            )}
+
             <div className="dh-grid">
-                {details.map((detail, index) => (
-                    <div className="dh-card" key={index}>
+                {shown.map((detail, index) => (
+                    <div className="dh-card" key={`${detail.link}-${index}`}>
                         <img src={detail.image} className="dh-card-img" alt={detail.title} />
                         <div className="dh-card-content">
                             <div className="dh-card-title">{detail.title}</div>
-                            <div className="dh-card-price">₹{detail.price}</div>
-                            <div className="text-sm text-slate-500 font-semibold mt-1">{detail.website}</div>
+                            <div className="dh-card-price">{formatPrice(detail.price)}</div>
+                            <span className={`dh-store-badge ${storeClass(detail.website)}`}>{detail.website}</span>
                         </div>
                         <div className="dh-card-actions">
                             <a href={detail.link} target="_blank" rel="noreferrer" className="dh-btn-buy">View Deal</a>

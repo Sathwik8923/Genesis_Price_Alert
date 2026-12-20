@@ -6,7 +6,7 @@ const escapeHtml = require('./escapeHtml');
 
 const env = (name, fallback) => process.env[name] || fallback;
 
-const fromName = () => env('EMAIL_FROM_NAME', 'Genesis Price Alert');
+const fromName = () => env('EMAIL_FROM_NAME', 'DealHunt');
 const fromAddress = () => env('EMAIL_FROM_ADDRESS', process.env.EMAIL_USER);
 
 let cachedTransporter = null;

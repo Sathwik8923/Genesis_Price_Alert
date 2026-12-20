@@ -1,4 +1,4 @@
-# Genesis – Price Comparison & Price-Drop Alerts
+# DealHunt – Price Comparison & Price-Drop Alerts
 
 Search a product once, compare prices across **Amazon.in, Flipkart, Croma and Reliance Digital**, track the ones you care about, and get an email when the price falls to your target.
 
@@ -6,9 +6,9 @@ Built with the MERN stack plus Puppeteer for scraping.
 
 ## Features
 
-- **Compare prices** across four Indian stores in one search (results sorted by price).
+- **Compare prices** across four Indian stores in one search. Results show each store's best matches first, with a switch to sort by price.
 - **Track products** with a target price. A background job re-checks every tracked product every 30 minutes.
-- **Email alerts** when the price reaches your target, and again only if it drops further.
+- **Email alerts** (HTML, with product image, price drop and a link to the deal) when the price reaches your target, and again only if it drops further.
 - **Manage tracking:** pause/resume, edit the target price, delete.
 - **Price history chart** for each tracked product (last 90 checks) and an **alert history** page.
 - **Accounts:** signup with email verification, login (JWT, 24 h), forgot/reset password, resend verification. Expired or invalid sessions log the user out cleanly.
