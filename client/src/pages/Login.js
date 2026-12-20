@@ -85,7 +85,7 @@ function Login() {
             <div className="auth-card">
                 <div className="auth-header">
                     <h1>Welcome to <span className="brand-accent">DealHunt</span></h1>
-                    <p>Login to see the lowest prices from 50+ stores.</p>
+                    <p>Log in to track prices and get an email when they drop.</p>
                 </div>
                 <form className="auth-form" onSubmit={handleLogin}>
                     <div className="auth-input-group">

@@ -1,4 +1,5 @@
 import { API_BASE } from "../api";
+import { formatPrice } from '../utils';
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
@@ -115,10 +116,10 @@ const PriceAlerts = () => {
                     <span className="text-slate-400 text-[10px] uppercase font-black tracking-widest">Was → Now</span>
                     <div className="flex items-baseline gap-2">
                       {alert.oldPrice && (
-                        <span className="text-slate-400 line-through text-base font-bold">₹{alert.oldPrice}</span>
+                        <span className="text-slate-400 line-through text-base font-bold">{formatPrice(alert.oldPrice)}</span>
                       )}
                       <span className="text-3xl font-[700] text-[#10b981]">
-                        ₹{alert.newPrice}
+                        {formatPrice(alert.newPrice)}
                       </span>
                     </div>
                   </div>

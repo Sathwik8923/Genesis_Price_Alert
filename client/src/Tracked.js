@@ -1,4 +1,5 @@
 import { API_BASE } from "./api";
+import { formatPrice, timeAgo } from './utils';
 import React, { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "react-toastify";
@@ -45,7 +46,7 @@ const PriceHistoryModal = ({ product, targetPrice, onClose }) => {
             return (
                 <div className="bg-white border border-slate-200 rounded-xl shadow-lg px-4 py-3">
                     <p className="text-xs text-slate-500 font-semibold mb-1">{label}</p>
-                    <p className="text-lg font-extrabold text-[#0f172a]">₹{payload[0].value}</p>
+                    <p className="text-lg font-extrabold text-[#0f172a]">{formatPrice(payload[0].value)}</p>
                 </div>
             );
         }
@@ -69,15 +70,15 @@ const PriceHistoryModal = ({ product, targetPrice, onClose }) => {
                     <div className="grid grid-cols-3 gap-3 mb-5">
                         <div className="bg-slate-50 rounded-xl p-3 text-center">
                             <p className="text-[10px] text-slate-500 font-black uppercase tracking-widest mb-1">Current</p>
-                            <p className="text-xl font-extrabold text-[#0f172a]">₹{product.currentprice}</p>
+                            <p className="text-xl font-extrabold text-[#0f172a]">{formatPrice(product.currentprice)}</p>
                         </div>
                         <div className="bg-emerald-50 rounded-xl p-3 text-center">
                             <p className="text-[10px] text-slate-500 font-black uppercase tracking-widest mb-1">Lowest</p>
-                            <p className="text-xl font-extrabold text-emerald-600">₹{minPrice}</p>
+                            <p className="text-xl font-extrabold text-emerald-600">{formatPrice(minPrice)}</p>
                         </div>
                         <div className="bg-slate-50 rounded-xl p-3 text-center">
                             <p className="text-[10px] text-slate-500 font-black uppercase tracking-widest mb-1">Your Target</p>
-                            <p className="text-xl font-extrabold text-[#0f172a]">₹{targetPrice}</p>
+                            <p className="text-xl font-extrabold text-[#0f172a]">{formatPrice(targetPrice)}</p>
                         </div>
                     </div>
                 )}
@@ -95,7 +96,7 @@ const PriceHistoryModal = ({ product, targetPrice, onClose }) => {
                     <>
                         <div className={`text-center text-sm font-bold mb-3 ${dropped ? 'text-emerald-600' : 'text-slate-500'}`}>
                             {dropped
-                                ? `📉 Price dropped ₹${dropAmount} since tracking started`
+                                ? `📉 Price dropped ${formatPrice(dropAmount)} since tracking started`
                                 : `📊 Tracking ${history.length} data points`}
                         </div>
                         <ResponsiveContainer width="100%" height={220}>
@@ -142,7 +143,7 @@ const EditTargetModal = ({ item, onConfirm, onCancel }) => {
 
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 mb-5 flex items-center justify-between">
                     <span className="text-slate-600 font-semibold text-sm">Current Price</span>
-                    <span className="text-2xl font-extrabold text-[#0f172a]">₹{item.pid.currentprice}</span>
+                    <span className="text-2xl font-extrabold text-[#0f172a]">{formatPrice(item.pid.currentprice)}</span>
                 </div>
 
                 <label className="block text-sm font-bold text-slate-700 mb-2">New Target Price (₹)</label>
@@ -321,16 +322,19 @@ const Tracked = () => {
 
                                     {/* Prices row */}
                                     <div className="flex items-end gap-3 mb-2 mt-auto">
-                                        <div className="text-2xl font-extrabold text-[#0f172a]">₹{detail.pid.currentprice}</div>
+                                        <div className="text-2xl font-extrabold text-[#0f172a]">{formatPrice(detail.pid.currentprice)}</div>
                                         <div className="text-sm font-bold text-emerald-600 mb-1 flex items-center gap-1">
                                             <FontAwesomeIcon icon={faTag} className="text-xs" />
-                                            Target: ₹{detail.tprice}
+                                            Target: {formatPrice(detail.tprice)}
                                         </div>
                                     </div>
 
                                     {/* ✅ Drop % badge */}
                                     <div className="mb-4">
                                         <DropBadge currentPrice={detail.pid.currentprice} targetPrice={detail.tprice} />
+                                        {detail.pid.lastcheckedAt && (
+                                            <div className="text-xs text-slate-400 font-semibold mt-2">Last checked {timeAgo(detail.pid.lastcheckedAt)}</div>
+                                        )}
                                     </div>
 
                                     {/* Action buttons */}

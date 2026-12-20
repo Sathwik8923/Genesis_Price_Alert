@@ -1,7 +1,8 @@
 const Trackedproducts = require('../models/Trackedproducts');
 const PriceAlertHistory = require('../models/PriceAlertHistory');
 const sendMail = require('../utils/sendEmail');
-const escapeHtml = require('../utils/escapeHtml');
+const { buildPriceAlertEmail } = require('../utils/alertEmail');
+const config = require('../config/env');
 
 const updating_target_prices = async () => {
     const trackedproducts = await Trackedproducts
@@ -24,16 +25,25 @@ const updating_target_prices = async () => {
             if (!shouldAlert) continue;
 
             const oldPrice = tp.lastNotifiedPrice ?? newPrice;
-            const name = tp.pid.pname;
 
-            const text = oldPrice === newPrice
-                ? `Good news! ${name} is now ₹${newPrice}, which meets your target price of ₹${tp.tprice}.`
-                : `Good news! The price for ${name} dropped from ₹${oldPrice} to ₹${newPrice}.`;
+            // price shown crossed out in the email: the last price we alerted on, else the previous check
+            const history = tp.pid.priceHistory || [];
+            const previousCheck = history.length > 1 ? history[history.length - 2].price : null;
+            const wasPrice = tp.lastNotifiedPrice ?? (previousCheck > newPrice ? previousCheck : null);
 
-            const html = `<p>${escapeHtml(text)}</p><p><a href="${escapeHtml(tp.pid.purl)}">View product on ${escapeHtml(tp.website)}</a></p>`;
+            const mail = buildPriceAlertEmail({
+                name: tp.pid.pname,
+                store: tp.website,
+                image: tp.pid.imageurl,
+                url: tp.pid.purl,
+                newPrice,
+                wasPrice,
+                targetPrice: tp.tprice,
+                manageUrl: `${config.appBaseUrl}/tracked`
+            });
 
             // If this throws, we do NOT record the alert, so it is retried on the next run.
-            await sendMail({ to: tp.uid.email, subject: 'Price Drop Alert! 🎉', text, html });
+            await sendMail({ to: tp.uid.email, ...mail });
 
             await PriceAlertHistory.create({
                 uid: tp.uid._id,

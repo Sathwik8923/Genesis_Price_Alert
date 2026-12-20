@@ -27,7 +27,7 @@
 }
 .auth-card {
   
-  background: rgba(255, 255, 255, 0.85); 
+  background: #ffffff; 
   
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
@@ -92,7 +92,7 @@
 
 .auth-input-wrapper input {
   width: 100%;
-  background: rgba(241, 245, 249, 0.6);
+  background: #f1f5f9;
   border: 2px solid rgba(226, 232, 240, 0.8);
   border-radius: 14px;
   padding: 16px 50px 16px 45px; /* Increased left padding from 20px to 45px */
@@ -173,3 +173,4 @@
     background: #ffffff;
   }
 }
+.auth-input-wrapper input::placeholder { color: #64748b; opacity: 1; }

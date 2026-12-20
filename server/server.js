@@ -17,6 +17,7 @@ const startCron = require('./jobs/cron');
 const runPriceCheck = require('./jobs/runPriceCheck');
 const { closeBrowser } = require('./utils/browser');
 const { normalizeProductUrl } = require('./utils/normalizeUrl');
+const { interleave } = require('./utils/interleave');
 const {
     signup,
     login,
@@ -110,9 +111,12 @@ app.post("/search", searchLimiter, async (req, res) => {
             safeScrape(scrapingReliance, name, 'Reliance'),
         ]);
 
-        const data = [...amazon, ...croma, ...flipkart, ...reliance]
-            .filter(item => item && item.price);
-        data.sort((a, b) => a.price - b.price);
+        // Each store already lists its results best-match first. Sorting everything by price would put
+        // accessories and different models on top, so we keep that order and mix the stores:
+        // best match of every store first, then the second best of every store, and so on.
+        // (The UI has a "price: low to high" switch for people who want it.)
+        const valid = (list) => list.filter(item => item && item.price);
+        const data = interleave([valid(amazon), valid(flipkart), valid(croma), valid(reliance)]);
         res.status(200).json(data);
     }
     catch (err) {
