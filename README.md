@@ -4,6 +4,29 @@ Search a product once, compare prices across **Amazon.in, Flipkart, Croma and Re
 
 Built with the MERN stack plus Puppeteer for scraping.
 
+## Demo
+
+[![Watch the 90-second demo on YouTube](https://img.youtube.com/vi/CWfsIzAD7qU/hqdefault.jpg)](https://youtu.be/CWfsIzAD7qU)
+
+**[Watch the demo video](https://youtu.be/CWfsIzAD7qU)**: search across four stores, track a product, and get a price-drop email.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td align="center"><b>Home</b><br><img src="docs/initial.png" alt="DealHunt home page with store list, example searches and how it works"></td>
+    <td align="center"><b>Search results across four stores</b><br><img src="docs/search.png" alt="Search results for Samsung Galaxy S25 from Amazon, Flipkart, Croma and Reliance Digital with a sort switch"></td>
+  </tr>
+  <tr>
+    <td align="center"><b>Tracked products</b><br><img src="docs/tracked.png" alt="Tracked products with target price and last checked time"></td>
+    <td align="center"><b>Price history chart</b><br><img src="docs/chart.png" alt="Price history popup with current, lowest and target price"></td>
+  </tr>
+</table>
+
+**Price-drop alert email**
+
+<img src="docs/email.png" alt="HTML price-drop alert email with product image, price, target and a link to the deal" width="480">
+
 ## Features
 
 - **Compare prices** across four Indian stores in one search. Results show each store's best matches first, with a switch to sort by price.
