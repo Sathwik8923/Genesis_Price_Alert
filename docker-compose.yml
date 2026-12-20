@@ -1,0 +1,29 @@
+# Run the production-style server locally:   docker compose up --build
+# (the React client is NOT in here: it deploys to Vercel; locally use `npm start` in /client)
+services:
+  server:
+    build: ./server
+    ports:
+      - "8000:8000"
+    env_file:
+      - ./server/.env          # your real secrets; this file is never copied into the image
+    environment:
+      # The image runs in production mode, which requires the frontend URL (email links + CORS).
+      APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3000}
+    shm_size: "1gb"            # Chromium needs a big /dev/shm or it crashes on heavy pages
+    restart: unless-stopped
+    # mem_limit: 1g            # uncomment to rehearse a small host (Chromium needs roughly 400-700 MB)
+
+  # Optional local database instead of Atlas:
+  #   1. set MONGO_URI=mongodb://mongo:27017/genesis in server/.env
+  #   2. docker compose --profile local-db up --build
+  mongo:
+    image: mongo:7
+    profiles: ["local-db"]
+    volumes:
+      - mongo-data:/data/db
+    ports:
+      - "27017:27017"
+
+volumes:
+  mongo-data:

@@ -1,16 +1,21 @@
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const crypto = require('crypto'); 
+const crypto = require('crypto');
 const UserModel = require('../models/User');
 const sendMail = require('../utils/sendEmail');
+const escapeHtml = require('../utils/escapeHtml');
+const config = require('../config/env');
 
-const FRONTEND_BASE = process.env.APP_BASE_URL || 'http://localhost:3000';
+const FRONTEND_BASE = config.appBaseUrl;
 
 const makeToken = (size = 20) => crypto.randomBytes(size).toString('hex');
+const normalizeEmail = (email) => String(email || '').trim().toLowerCase();
 
 const signup = async (req, res) => {
     try {
-        const { name, email, password } = req.body;
+        const { name, password } = req.body;
+        const email = normalizeEmail(req.body.email);
+
         const existingUser = await UserModel.findOne({ email });
         if (existingUser) {
             return res.status(409).json({ message: 'User already exists', success: false });
@@ -19,33 +24,42 @@ const signup = async (req, res) => {
         const token = makeToken();
         const expires = Date.now() + 24 * 60 * 60 * 1000;
 
-        const userModel = new UserModel({ 
-            name, 
-            email, 
-            password, 
-            verifyToken: token, 
-            verifyTokenExpires: expires 
+        const userModel = new UserModel({
+            name,
+            email,
+            password: await bcrypt.hash(password, 10),
+            verifyToken: token,
+            verifyTokenExpires: expires
         });
-        
-        userModel.password = await bcrypt.hash(password, 10);
         await userModel.save();
 
         const verifyUrl = `${FRONTEND_BASE}/verify?token=${token}&email=${encodeURIComponent(email)}`;
-        await sendMail({
-            to: email,
-            subject: 'Verify your email',
-            html: `<p>Hello ${name},</p><p>Verify your email here: <a href="${verifyUrl}">${verifyUrl}</a></p>`
-        });
+        try {
+            await sendMail({
+                to: email,
+                subject: 'Verify your email',
+                html: `<p>Hello ${escapeHtml(name)},</p><p>Verify your email here: <a href="${verifyUrl}">${verifyUrl}</a></p>`
+            });
+        } catch (mailErr) {
+            // The account exists now, so don't leave the user stuck with a 500.
+            console.error('[signup] verification email failed:', mailErr.message);
+            return res.status(201).json({
+                message: "Account created, but we couldn't send the verification email. Use 'Resend verification' on the login page.",
+                success: true
+            });
+        }
 
         res.status(201).json({ message: "Signup successful. Check email to verify.", success: true });
     } catch (err) {
+        console.error('[signup] error:', err);
         res.status(500).json({ message: "Internal server error", success: false });
     }
 };
 
 const verifyEmail = async (req, res) => {
     try {
-        const { token, email } = req.query;
+        const { token } = req.query;
+        const email = normalizeEmail(req.query.email);
         const user = await UserModel.findOne({ email, verifyToken: token });
 
         if (!user || (user.verifyTokenExpires && user.verifyTokenExpires < Date.now())) {
@@ -59,13 +73,15 @@ const verifyEmail = async (req, res) => {
 
         res.status(200).json({ message: "Email verified successfully!", success: true });
     } catch (err) {
+        console.error('[verify] error:', err);
         res.status(500).json({ message: "Verification failed", success: false });
     }
 };
 
 const login = async (req, res) => {
     try {
-        const { email, password } = req.body;
+        const { password } = req.body;
+        const email = normalizeEmail(req.body.email);
         const user = await UserModel.findOne({ email });
         if (!user) return res.status(403).json({ message: 'Invalid credentials', success: false });
 
@@ -81,15 +97,16 @@ const login = async (req, res) => {
             { expiresIn: '24h' }
         );
 
-        res.status(200).json({ message: "Login Success", success: true, jwtToken, email, name: user.name });
+        res.status(200).json({ message: "Login Success", success: true, jwtToken, email: user.email, name: user.name });
     } catch (err) {
+        console.error('[login] error:', err);
         res.status(500).json({ message: "Internal server error", success: false });
     }
 };
 
 const forgotPassword = async (req, res) => {
     try {
-        const { email } = req.body;
+        const email = normalizeEmail(req.body.email);
         const user = await UserModel.findOne({ email });
         if (!user) return res.json({ message: "If that email exists, a reset link was sent" });
 
@@ -107,41 +124,45 @@ const forgotPassword = async (req, res) => {
 
         res.json({ message: "If that email exists, a reset link was sent" });
     } catch (err) {
+        console.error('[forgot] error:', err);
         res.status(500).json({ message: "Error sending reset email" });
     }
 };
 
 const resetPassword = async (req, res) => {
     try {
-        const { email, token, password } = req.body;
+        const { token, password } = req.body;
+        const email = normalizeEmail(req.body.email);
 
         const user = await UserModel.findOne({ email, resetToken: token });
-        if (!user) {
+        // FIX: expiry was never checked here, so old links kept working.
+        if (!user || (user.resetTokenExpires && user.resetTokenExpires < Date.now())) {
             return res.status(400).json({ message: "Invalid or expired link", success: false });
         }
 
         const isSamePassword = await bcrypt.compare(password, user.password);
         if (isSamePassword) {
-            return res.status(400).json({ 
-                message: "New password cannot be the same as your old password. Please choose a different one.", 
-                success: false 
+            return res.status(400).json({
+                message: "New password cannot be the same as your old password. Please choose a different one.",
+                success: false
             });
         }
 
         user.password = await bcrypt.hash(password, 10);
-        user.resetToken = undefined; 
+        user.resetToken = undefined;
         user.resetTokenExpires = undefined;
         await user.save();
 
         res.status(200).json({ message: "Password updated successfully!", success: true });
     } catch (err) {
+        console.error('[reset] error:', err);
         res.status(500).json({ message: "Internal server error", success: false });
     }
 };
 
 const resendVerification = async (req, res) => {
     try {
-        const { email } = req.body;
+        const email = normalizeEmail(req.body.email);
         const user = await UserModel.findOne({ email });
         if (!user) return res.status(400).json({ message: 'No account found' });
         if (user.isVerified) return res.status(400).json({ message: 'Already verified' });
@@ -160,43 +181,45 @@ const resendVerification = async (req, res) => {
 
         res.json({ message: 'Verification email resent' });
     } catch (err) {
+        console.error('[resend] error:', err);
         res.status(500).json({ message: "Internal server error" });
     }
 };
 
-
 const resetEmailVerify = async (req, res) => {
     try {
-        const { token, email } = req.query;
+        const { token } = req.query;
+        const email = normalizeEmail(req.query.email);
         if (!token || !email) {
             return res.status(400).json({ message: 'Invalid link', success: false });
         }
 
         const user = await UserModel.findOne({ email, resetToken: token });
-        
+
         if (!user || (user.resetTokenExpires && user.resetTokenExpires < Date.now())) {
-            return res.status(400).json({ 
-                message: 'Invalid or expired token', 
-                success: false 
+            return res.status(400).json({
+                message: 'Invalid or expired token',
+                success: false
             });
         }
-        res.status(200).json({ 
-            message: "Token valid", 
-            success: true, 
-            email, 
-            token 
+        res.status(200).json({
+            message: "Token valid",
+            success: true,
+            email,
+            token
         });
     } catch (err) {
+        console.error('[reset-verify] error:', err);
         res.status(500).json({ message: "Server error", success: false });
     }
 };
 
-module.exports = { 
-    signup, 
-    login, 
-    verifyEmail, 
-    resendVerification, 
-    forgotPassword, 
+module.exports = {
+    signup,
+    login,
+    verifyEmail,
+    resendVerification,
+    forgotPassword,
     resetEmailVerify,
     resetPassword
 };

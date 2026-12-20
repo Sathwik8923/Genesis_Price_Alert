@@ -1,56 +1,42 @@
-// const puppeteer = require('puppeteer');
-const puppeteer = require('puppeteer-extra');
-const StealthPlugin = require('puppeteer-extra-plugin-stealth');
-const AdblockerPlugin = require('puppeteer-extra-plugin-adblocker');
+// Croma search scraper
+const { withPage } = require('../utils/browser');
+const { parsePrice } = require('../utils/price');
 
-const scrapingcroma = async (name) => {
-
-    puppeteer.use(StealthPlugin())
-    
-    puppeteer.use(AdblockerPlugin({ blockTrackers: true }))
-    
-    const browser = await puppeteer.launch({
-        headless: true,
-        defaultViewport: false,
-        args: [
-            '--disable-notifications'
-        ]
-    });
-
-    const page = await browser.newPage();
+const scrapingcroma = (name) =>
+  withPage(async (page) => {
+    console.log('🔍 [Croma] Scraping for:', name);
 
     await page.goto(`https://www.croma.com/searchB?q=${name}%3Arelevance&text=${name}`, {
-        waitUntil: 'domcontentloaded'
+      waitUntil: 'domcontentloaded',
     });
 
     await page.waitForSelector('li.product-item');
 
+    const raw = await page.evaluate(() => {
+      const results = [];
+      for (const el of document.querySelectorAll('li.product-item')) {
+        const title = el.querySelector('.product-title')?.textContent?.trim();
+        const image = el.querySelector('img')?.src;
+        const href = el.querySelector('a')?.getAttribute('href');
+        const priceText = el.querySelector('.amount')?.textContent;
 
-    const products = await page.evaluate(() => {
-        const results = [];
+        if (!title || !image || !href || !priceText) continue;
 
-        const getPriceNumber = (price) => {
-            return Number(price.replace(/[^0-9]/g, ""));
-        };
+        results.push({ title, image, href, priceText });
+        if (results.length === 4) break;
+      }
+      return results;
+    });
 
-        const productDetails = document.querySelectorAll('li.product-item');
-
-        for (const productDetail of productDetails) {
-            const title = productDetail.querySelector('.product-title').textContent;
-            const image = productDetail.querySelector('img').src;
-            const link = "https://www.croma.com" + productDetail.querySelector('a').getAttribute('href');
-            let price = productDetail.querySelector('.amount').textContent;
-
-            price = getPriceNumber(price);
-
-            results.push({ title, price, image, link ,website : "Croma"});
-
-            if (results.length == 4) { break; }
-        }
-        return results;
-    })
-    await browser.close();
-    return products;
-}
+    return raw
+      .map((r) => ({
+        title: r.title,
+        price: parsePrice(r.priceText),
+        image: r.image,
+        link: r.href.startsWith('http') ? r.href : `https://www.croma.com${r.href}`,
+        website: 'Croma',
+      }))
+      .filter((r) => r.price);
+  });
 
 module.exports = scrapingcroma;

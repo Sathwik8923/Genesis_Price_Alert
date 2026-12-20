@@ -5,6 +5,9 @@ import App from './App';
 import reportWebVitals from './reportWebVitals';
 import { BrowserRouter } from 'react-router-dom';
 import 'react-toastify/ReactToastify.css';
+import { installAuthInterceptor } from './auth';
+
+installAuthInterceptor();
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(

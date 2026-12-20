@@ -1,14 +1,15 @@
-require("dotenv").config();
-const mongoose = require('mongoose')
+const mongoose = require('mongoose');
 
-const connectDB = async ()=>{
-    try{
-        await mongoose.connect(process.env.MONGO_URI);
-        console.log("MongoDB connected")
+// If the database is unreachable the app is useless, so stop loudly
+// (hosting platforms will restart it and show the error in the logs).
+const connectDB = async () => {
+    try {
+        await mongoose.connect(process.env.MONGO_URI, { serverSelectionTimeoutMS: 15000 });
+        console.log("MongoDB connected");
+    } catch (err) {
+        console.error("❌ MongoDB connection failed:", err.message);
+        process.exit(1);
     }
-    catch(err){
-        console.log(err)
-    }
-}
+};
 
 module.exports = connectDB;

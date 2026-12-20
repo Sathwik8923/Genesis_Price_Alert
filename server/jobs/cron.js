@@ -1,17 +1,7 @@
-const cron = require('node-schedule');
-const updateProducts = require('./update_products');
-const updateTargetPrices = require('./update_users_price');
+const schedule = require('node-schedule');
+const runPriceCheck = require('./runPriceCheck');
 
-const job = cron.scheduleJob('0,30 * * * *', async () => {
-    console.log("Cron Started:")
-    try{
-        await updateProducts();
-        console.log("Products Updated");
-        await updateTargetPrices();
-        console.log("User Price Checks Done")
-    }
-    catch(err){
-        console.log("Cron Error:",err);
-    }
-    console.log("Cron Finished");
-})
+// every 30 minutes (minute 0 and 30)
+const startCron = () => schedule.scheduleJob('0,30 * * * *', runPriceCheck);
+
+module.exports = startCron;

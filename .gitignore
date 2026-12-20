@@ -7,6 +7,7 @@ yarn-error.log*
 # Env files
 .env
 .env.*
+!.env.example
 
 # Builds
 client/build
@@ -15,3 +16,6 @@ server/build
 # OS / Editor
 .DS_Store
 .vscode/
+
+# Scraper debug output
+server/debug/
