@@ -1,88 +1,89 @@
+// One place for ALL outgoing email (auth emails AND price alerts).
+// EMAIL_PROVIDER=smtp  -> Nodemailer over SMTP (default, what you use locally with Gmail)
+// EMAIL_PROVIDER=brevo -> Brevo HTTPS API (use this on hosts that block SMTP ports)
 const nodemailer = require('nodemailer');
-const dns = require('dns').promises;
+const escapeHtml = require('./escapeHtml');
+
+const env = (name, fallback) => process.env[name] || fallback;
+
+const fromName = () => env('EMAIL_FROM_NAME', 'Genesis Price Alert');
+const fromAddress = () => env('EMAIL_FROM_ADDRESS', process.env.EMAIL_USER);
 
 let cachedTransporter = null;
 
-function getEnv(name, fallback) {
-  return process.env[name] || fallback;
-}
-
-async function createTransport() {
+function getSmtpTransporter() {
   if (cachedTransporter) return cachedTransporter;
 
-  const host = getEnv('EMAIL_HOST');
-  const port = Number(getEnv('EMAIL_PORT', '465'));
-  const secureEnv = getEnv('EMAIL_SECURE');
-  const secure = secureEnv === 'true' ? true : (port === 465);
-  const user = getEnv('EMAIL_USER');
-  const pass = getEnv('EMAIL_PASS');
+  const port = Number(env('EMAIL_PORT', '465'));
+  const secure = env('EMAIL_SECURE') === 'true' ? true : port === 465;
+  const debug = env('EMAIL_DEBUG') === 'true';
 
-  if (!host || !user || !pass) {
-    throw new Error('Missing SMTP config in environment (EMAIL_HOST, EMAIL_USER, EMAIL_PASS).');
-  }
-
-  try {
-    const ips = await dns.lookup(host, { all: true });
-    console.log(`[sendEmail] Resolved ${host} -> ${ips.map(i=>i.address).join(', ')}`);
-  } catch (err) {
-    console.warn('[sendEmail] DNS lookup failed for host:', host, err && err.message ? err.message : err);
-  }
-
-  console.log(`[sendEmail] Creating transporter to ${host}:${port} secure=${secure}`);
-
-  const transporter = nodemailer.createTransport({
-    host,
+  cachedTransporter = nodemailer.createTransport({
+    host: process.env.EMAIL_HOST,
     port,
     secure,
-    auth: {
-      user,
-      pass
-    },
-    logger: getEnv('EMAIL_DEBUG') === 'true',
-    debug: getEnv('EMAIL_DEBUG') === 'true',
-    pool: false,
-    connectionTimeout: Number(getEnv('EMAIL_CONN_TIMEOUT', 30000)),
-    greetingTimeout: Number(getEnv('EMAIL_GREET_TIMEOUT', 30000)),
-    socketTimeout: Number(getEnv('EMAIL_SOCKET_TIMEOUT', 30000)),
-    requireTLS: port === 587 || getEnv('EMAIL_REQUIRE_TLS') === 'true',
-    tls: {
-      rejectUnauthorized: getEnv('EMAIL_TLS_REJECT_UNAUTHORIZED') !== 'false'
-    }
+    auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
+    logger: debug,
+    debug,
+    connectionTimeout: Number(env('EMAIL_CONN_TIMEOUT', 15000)),
+    greetingTimeout: Number(env('EMAIL_GREET_TIMEOUT', 15000)),
+    socketTimeout: Number(env('EMAIL_SOCKET_TIMEOUT', 20000)),
+    requireTLS: port === 587 || env('EMAIL_REQUIRE_TLS') === 'true',
   });
 
-  transporter.on('error', (err) => {
-    console.error('[sendEmail transporter error]', err && err.message ? err.message : err);
+  cachedTransporter.on('error', (err) => {
+    console.error('[sendEmail] transporter error:', err.message);
   });
 
-  try {
-    await transporter.verify();
-    console.log('[sendEmail] SMTP transporter verified');
-  } catch (verifyErr) {
-    console.warn('[sendEmail] SMTP verify failed (will attempt sends anyway):', verifyErr && verifyErr.message ? verifyErr.message : verifyErr);
-  }
-
-  cachedTransporter = transporter;
   return cachedTransporter;
 }
 
-async function sendMail({ to, subject, html, text }) {
-  const transporter = await createTransport();
+async function sendViaSmtp({ to, subject, html, text }) {
+  const info = await getSmtpTransporter().sendMail({
+    from: `"${fromName()}" <${fromAddress()}>`,
+    to,
+    subject,
+    text: text || undefined,
+    html,
+  });
+  return info.messageId;
+}
 
-  const fromName = getEnv('EMAIL_FROM_NAME', 'VisionVault');
-  const fromAddress = getEnv('EMAIL_FROM_ADDRESS', process.env.EMAIL_USER);
-
-  try {
-    const info = await transporter.sendMail({
-      from: `"${fromName}" <${fromAddress}>`,
-      to,
+async function sendViaBrevo({ to, subject, html, text }) {
+  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+    method: 'POST',
+    headers: {
+      'api-key': process.env.BREVO_API_KEY,
+      'content-type': 'application/json',
+      accept: 'application/json',
+    },
+    body: JSON.stringify({
+      sender: { name: fromName(), email: fromAddress() },
+      to: [{ email: to }],
       subject,
-      text: text || undefined,
-      html
-    });
-    console.log('[sendEmail] sendMail success:', info && (info.messageId || info.accepted));
-    return info;
+      htmlContent: html || `<p>${escapeHtml(text)}</p>`,
+      textContent: text || undefined,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  if (!res.ok) {
+    throw new Error(`Brevo API ${res.status}: ${await res.text()}`);
+  }
+  const data = await res.json();
+  return data.messageId;
+}
+
+async function sendMail({ to, subject, html, text }) {
+  const provider = (env('EMAIL_PROVIDER', 'smtp')).toLowerCase();
+  try {
+    const id = provider === 'brevo'
+      ? await sendViaBrevo({ to, subject, html, text })
+      : await sendViaSmtp({ to, subject, html, text });
+    console.log(`[sendEmail] sent via ${provider} to ${to} (${id})`);
+    return id;
   } catch (err) {
-    console.error('[sendEmail] sendMail error:', err && err.message ? err.message : err);
+    console.error(`[sendEmail] ${provider} send failed:`, err.message);
     throw err;
   }
 }

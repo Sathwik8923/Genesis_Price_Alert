@@ -1,6 +1,6 @@
 import { API_BASE } from "../api";
 import React, { useEffect, useState, useRef } from 'react'; 
-import { useSearchParams, useNavigate, Link } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheckCircle, faTimesCircle, faSpinner, faPaperPlane, faArrowLeft } from '@fortawesome/free-solid-svg-icons';
 import { handleError, handleSuccess } from '../utils';

@@ -1,40 +1,39 @@
 const Trackedproducts = require('../models/Trackedproducts');
 const PriceAlertHistory = require('../models/PriceAlertHistory');
-let nodemailer = require('nodemailer');
-
+const sendMail = require('../utils/sendEmail');
+const escapeHtml = require('../utils/escapeHtml');
 
 const updating_target_prices = async () => {
     const trackedproducts = await Trackedproducts
-        .find({ isActive: true })   // ✅ skip paused items
+        .find({ isActive: true })   // skip paused items
         .populate("pid")
         .populate("uid");
 
+    let sent = 0;
+
     for (const tp of trackedproducts) {
+        try {
+            // product or user may have been deleted
+            if (!tp.pid || !tp.uid) continue;
 
-        if (
-            tp.tprice >= tp.pid.currentprice &&
-            (tp.lastNotifiedPrice === null || tp.pid.currentprice < tp.lastNotifiedPrice)
-        ) {
-
-            const oldPrice = tp.lastNotifiedPrice ?? tp.pid.currentprice;
             const newPrice = tp.pid.currentprice;
+            const shouldAlert =
+                tp.tprice >= newPrice &&
+                (tp.lastNotifiedPrice === null || newPrice < tp.lastNotifiedPrice);
 
-            let transporter = nodemailer.createTransport({
-                service: 'gmail',
-                auth: {
-                    user: process.env.EMAIL_USER,
-                    pass: process.env.EMAIL_PASS
-                }
-            });
+            if (!shouldAlert) continue;
 
-            let mailOptions = {
-                from: process.env.EMAIL_USER,
-                to: tp.uid.email,
-                subject: 'Price Drop Alert! 🎉',
-                text: `Good News!! The price for ${tp.pid.pname} has dropped from ₹${oldPrice} to ₹${newPrice} rupees`  // ✅ oldPrice was missing
-            };
+            const oldPrice = tp.lastNotifiedPrice ?? newPrice;
+            const name = tp.pid.pname;
 
-            await transporter.sendMail(mailOptions, function (error, info) { if (error) { console.log(error); } else { console.log('Email sent: ' + info.response); } });
+            const text = oldPrice === newPrice
+                ? `Good news! ${name} is now ₹${newPrice}, which meets your target price of ₹${tp.tprice}.`
+                : `Good news! The price for ${name} dropped from ₹${oldPrice} to ₹${newPrice}.`;
+
+            const html = `<p>${escapeHtml(text)}</p><p><a href="${escapeHtml(tp.pid.purl)}">View product on ${escapeHtml(tp.website)}</a></p>`;
+
+            // If this throws, we do NOT record the alert, so it is retried on the next run.
+            await sendMail({ to: tp.uid.email, subject: 'Price Drop Alert! 🎉', text, html });
 
             await PriceAlertHistory.create({
                 uid: tp.uid._id,
@@ -46,9 +45,13 @@ const updating_target_prices = async () => {
 
             tp.lastNotifiedPrice = newPrice;
             await tp.save();
+            sent++;
+        } catch (err) {
+            console.error(`[cron] Alert failed for tracked item ${tp._id}:`, err.message);
         }
     }
-};
 
+    console.log(`[cron] Alerts sent: ${sent}`);
+};
 
 module.exports = updating_target_prices;

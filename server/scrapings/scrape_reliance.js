@@ -1,90 +1,66 @@
-const puppeteer = require('puppeteer-extra');
-const StealthPlugin = require('puppeteer-extra-plugin-stealth');
-const AdblockerPlugin = require('puppeteer-extra-plugin-adblocker');
+// Reliance Digital search scraper
+// Goes straight to the results URL (no typing into the homepage search box - that step was the fragile part).
+const { withPage, sleep } = require('../utils/browser');
+const { parsePrice } = require('../utils/price');
 
-puppeteer.use(StealthPlugin());
-puppeteer.use(AdblockerPlugin({ blockTrackers: true }));
+const normalize = (text) => text.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
 
-const normalize = text =>
-  text.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
+// Runs INSIDE the browser page (must not use anything from outside this function).
+function extractCards(words) {
+  const results = [];
+  const norm = (t) => t.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
 
-const scrapingReliance = async (name) => {
-  const browser = await puppeteer.launch({
-    headless: true,
-    defaultViewport: false,
-    args: ['--disable-notifications']
-  });
+  for (const card of document.querySelectorAll('.main-grid .product-card')) {
+    const titleEl = card.querySelector('.product-card-title');
+    const priceEl = card.querySelector('.price');
+    const linkEl = card.querySelector('.details-container');
+    const imgEl = card.querySelector('.product-card-image>picture>source');
 
-  const page = await browser.newPage();
+    if (!titleEl || !priceEl || !linkEl) continue;
 
-  const queryWords = normalize(name).split(' ').filter(w => w.length > 2);
+    const title = titleEl.innerText.trim();
+    if (!words.some((w) => norm(title).includes(w))) continue;
 
-  await page.goto('https://www.reliancedigital.in/', {
-    waitUntil: 'domcontentloaded'
-  });
+    const image = (imgEl && (imgEl.getAttribute('src') || imgEl.getAttribute('srcset'))) || null;
+    if (!image) continue;
 
-  await page.waitForSelector('input.search-input', { timeout: 20000 });
-  await page.type('input.search-input', name, { delay: 120 });
-  await page.keyboard.press('Enter');
+    results.push({ title, priceText: priceEl.innerText, image, link: linkEl.href });
+    if (results.length === 5) break;
+  }
+  return results;
+}
 
-  await page.waitForSelector('.main-grid', { timeout: 10000 });
+const scrapingReliance = (name) =>
+  withPage(async (page) => {
+    console.log('🔍 [Reliance] Scraping for:', name);
 
-  await new Promise(resolve => setTimeout(resolve, 3000));
+    const queryWords = normalize(name).split(' ').filter((w) => w.length > 2);
+    const url = `https://www.reliancedigital.in/products?q=${encodeURIComponent(name)}&page_no=1&page_size=12&page_type=number`;
 
-  const products = await page.evaluate((queryWords) => {
-    const results = [];
+    await page.goto(url, { waitUntil: 'domcontentloaded' });
 
-    const normalize = text =>
-      text.toLowerCase().replace(/[^a-z0-9 ]/g, '').trim();
-
-    const getPriceNumber = price =>
-      Number(price.replace(/[^0-9]/g, ''));
-
-    const productCards = document.querySelectorAll('.main-grid .product-card');
-
-    for (const product of productCards) {
-      const titleEl = product.querySelector('.product-card-title');
-      const priceEl = product.querySelector('.price');
-      const linkEl = product.querySelector('.details-container');
-      const imgEl =
-        product.querySelector('.product-card-image>picture>source');
-
-      if (!titleEl || !priceEl || !linkEl) continue;
-
-      const title = titleEl.innerText.trim();
-      const cleanTitle = normalize(title);
-
-      const isRelevant = queryWords.some(word => cleanTitle.includes(word));
-      if (!isRelevant) continue;
-
-      let price = getPriceNumber(priceEl.innerText);
-      price = price / 100;
-
-      const image =
-        imgEl?.getAttribute('src') ||
-        imgEl?.getAttribute('srcset') ||
-        null;
-
-      const link = linkEl.href;
-
-      if (!price || !image) continue;
-
-      results.push({
-        title,
-        price,
-        image,
-        link,
-        website: "Reliance Digital"
-      });
-
-      if (results.length === 5) break;
+    try {
+      await page.waitForSelector('.main-grid .product-card', { timeout: 25000 });
+    } catch (err) {
+      // tells us whether we were blocked (e.g. "Access Denied") or the page just changed
+      const title = await page.title().catch(() => '?');
+      console.warn(`[Reliance] results not found. Page title: "${title}" | URL: ${page.url()}`);
+      throw err;
     }
+    await sleep(2000); // let product images fill in
 
-    return results;
-  }, queryWords);
+    const raw = await page.evaluate(extractCards, queryWords);
 
-  await browser.close();
-  return products;
-};
+    return raw
+      .map((r) => ({
+        title: r.title,
+        price: parsePrice(r.priceText), // "₹41,157.00" -> 41157
+        image: r.image,
+        link: r.link,
+        website: 'Reliance Digital',
+      }))
+      .filter((r) => r.price);
+  });
 
 module.exports = scrapingReliance;
+module.exports.extractCards = extractCards;

@@ -1,20 +1,25 @@
 import { API_BASE } from "../api";
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ToastContainer } from 'react-toastify';
 import { handleError, handleSuccess } from '../utils';
+import { consumeAuthNotice } from '../auth';
 import '../styles/Authentication.css';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faEnvelope, faLock, faEye, faEyeSlash, faQuestionCircle } from '@fortawesome/free-solid-svg-icons';
+import { faEnvelope, faLock, faEye, faEyeSlash } from '@fortawesome/free-solid-svg-icons';
 function Login() {
     const [loginInfo, setLoginInfo] = useState({ email: '', password: '' });
     const [showPassword, setShowPassword] = useState(false);
 
     const navigate = useNavigate();
 
+    useEffect(() => {
+        const notice = consumeAuthNotice();
+        if (notice) handleError(notice);
+    }, []);
+
     const handleChange = (e) => {
         const { name, value } = e.target;
-        console.log(name, value);
         const copyLoginInfo = { ...loginInfo };
         copyLoginInfo[name] = value;
         setLoginInfo(copyLoginInfo);
@@ -51,7 +56,6 @@ function Login() {
             } else if (!success) {
                 handleError(message);
             }
-            console.log(result);
         } catch (err) {
             handleError("Something went wrong. Please try again.");
         }
