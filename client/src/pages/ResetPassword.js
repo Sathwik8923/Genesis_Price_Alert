@@ -19,8 +19,8 @@ function ResetPassword() {
         e.preventDefault();
         
         
-        if (password.length < 6) {
-            return handleError("Password must be at least 6 characters long");
+        if (password.length < 8) {
+            return handleError("Password must be at least 8 characters long");
         }
 
         try {

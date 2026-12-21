@@ -113,9 +113,9 @@ const PriceAlerts = () => {
 
                 <div className="flex items-center gap-8 mt-4 md:mt-0 w-full md:w-auto justify-between border-t md:border-t-0 border-slate-100 pt-4 md:pt-0">
                   <div className="flex flex-col items-end">
-                    <span className="text-slate-400 text-[10px] uppercase font-black tracking-widest">Was → Now</span>
+                    <span className="text-slate-400 text-[10px] uppercase font-black tracking-widest">{alert.oldPrice > alert.newPrice ? 'Was → Now' : 'Now'}</span>
                     <div className="flex items-baseline gap-2">
-                      {alert.oldPrice && (
+                      {alert.oldPrice > alert.newPrice && (
                         <span className="text-slate-400 line-through text-base font-bold">{formatPrice(alert.oldPrice)}</span>
                       )}
                       <span className="text-3xl font-[700] text-[#10b981]">

@@ -3,6 +3,7 @@ import Login from './pages/Login'
 import Signup from './pages/Signup';
 import Home from './pages/Home';
 import { useState } from 'react';
+import { isTokenValid } from './auth';
 import RefreshHandler from './RefreshHandler';
 import Tracked from './Tracked';
 import ForgotPassword from './pages/ForgotPassword';
@@ -10,8 +11,8 @@ import ResetPassword from './pages/ResetPassword';
 import EmailVerification from './pages/EmailVerification';
 import PriceAlerts from './pages/PriceAlerts';
 const App = () => {
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const PrivateRoute = ({ element }) => {
+  const [isAuthenticated, setIsAuthenticated] = useState(() => isTokenValid(localStorage.getItem('token')));
+  const guard = (element) => {
     return isAuthenticated ? element : <Navigate to="/login" />
   }
   return (
@@ -24,9 +25,9 @@ const App = () => {
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/verify" element={<EmailVerification />} />
         <Route path="/reset" element={<ResetPassword />} />
-        <Route path='/home' element={<PrivateRoute element={<Home />} />} />
-        <Route path='/tracked' element={<PrivateRoute element={<Tracked />} />} />
-        <Route path='/price-alerts' element={<PrivateRoute element={<PriceAlerts />} />} />
+        <Route path='/home' element={guard(<Home />)} />
+        <Route path='/tracked' element={guard(<Tracked />)} />
+        <Route path='/price-alerts' element={guard(<PriceAlerts />)} />
       </Routes>
     </div>
   );

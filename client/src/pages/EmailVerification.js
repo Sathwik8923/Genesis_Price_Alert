@@ -1,5 +1,5 @@
 import { API_BASE } from "../api";
-import React, { useEffect, useState, useRef } from 'react'; 
+import React, { useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheckCircle, faTimesCircle, faSpinner, faPaperPlane, faArrowLeft } from '@fortawesome/free-solid-svg-icons';
@@ -8,42 +8,36 @@ import { ToastContainer } from 'react-toastify';
 
 function EmailVerification() {
     const [searchParams] = useSearchParams();
-    const [status, setStatus] = useState('verifying');
-    const [isResending, setIsResending] = useState(false);
-    const hasCalledRef = useRef(false); 
-
     const email = searchParams.get('email');
     const token = searchParams.get('token');
 
-    useEffect(() => {
-        const verify = async () => {
-            
-            if (hasCalledRef.current) return;
-            hasCalledRef.current = true;
+    const [status, setStatus] = useState(email && token ? 'form' : 'error');
+    const [password, setPassword] = useState('');
+    const [isResending, setIsResending] = useState(false);
 
-            try {
-                
-                const response = await fetch(`${API_BASE}/verify?token=${token}&email=${email}`);
-                const result = await response.json();
-
-                setTimeout(() => {
-                    if (result.success) {
-                        setStatus('success');
-                    } else {
-                        setStatus('error');
-                    }
-                }, 1000);
-            } catch (err) {
+    const handleVerify = async (e) => {
+        e.preventDefault();
+        setStatus('verifying');
+        try {
+            const response = await fetch(`${API_BASE}/verify`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, token, password })
+            });
+            const result = await response.json();
+            if (result.success) {
+                setStatus('success');
+            } else if (result.message?.startsWith('Wrong password')) {
+                handleError(result.message);
+                setStatus('form');
+            } else {
                 setStatus('error');
             }
-        };
-
-        if (token && email) {
-            verify();
-        } else {
-            setStatus('error');
+        } catch (err) {
+            handleError('Something went wrong. Please try again.');
+            setStatus('form');
         }
-    }, [token, email]);
+    };
 
     const handleResend = async () => {
         setIsResending(true);
@@ -70,6 +64,27 @@ function EmailVerification() {
     return (
         <div className="fixed inset-0 z-[9999] flex items-center justify-center p-6 bg-[#0f172a] font-['Plus_Jakarta_Sans'] text-center">
             <div className="bg-white/85 backdrop-blur-xl border border-white/30 rounded-[28px] w-full max-w-[500px] p-10 md:p-14 shadow-2xl">
+
+                {status === 'form' && (
+                    <form onSubmit={handleVerify} className="flex flex-col gap-4">
+                        <h1 className="text-2xl font-bold text-slate-800">Verify your email</h1>
+                        <p className="text-slate-600 font-medium">Enter the password you signed up with.</p>
+                        <input
+                            type="password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            placeholder="Password"
+                            required
+                            className="w-full border-2 border-slate-200 focus:border-emerald-500 rounded-xl px-4 py-3 outline-none"
+                        />
+                        <button type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl px-6 py-3 font-bold">
+                            Verify
+                        </button>
+                        <Link to="/forgot-password" className="text-emerald-600 font-bold text-sm">
+                            I didn't sign up, or forgot it
+                        </Link>
+                    </form>
+                )}
 
                 {status === 'verifying' && (
                     <>

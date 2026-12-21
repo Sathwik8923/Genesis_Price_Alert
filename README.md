@@ -138,7 +138,7 @@ Check it: `curl http://localhost:8000/health` returns `{"status":"ok",...}`. The
 |---|---|---|---|
 | POST | `/search` | – | Search all four stores (10/min per IP) |
 | POST | `/signup`, `/login` | – | Create account / log in |
-| GET | `/verify` | – | Verify email from the link |
+| POST | `/verify` | – | Verify email (link token + signup password) |
 | POST | `/resend`, `/forgot` | – | Resend verification / start password reset |
 | GET, POST | `/reset` | – | Validate reset link / set new password |
 | POST | `/track` | yes | Track a product with a target price |
@@ -151,7 +151,16 @@ Check it: `curl http://localhost:8000/health` returns `{"status":"ok",...}`. The
 | GET | `/health` | – | `200` when the database is connected |
 | POST | `/internal/run-check` | secret | Trigger the price check now (needs `CRON_SECRET`) |
 
+## Tests
+
+```bash
+cd server && npm test
+cd client && npm test
+```
+
 ## Deploying
+
+- If your database predates the unique tracking index, run `node scripts/dedupe-tracked.js` in `server/` once, before starting the new server.
 
 - **Frontend:** a static host such as Vercel. Set `REACT_APP_API_URL` to the backend URL. `client/vercel.json` already routes all paths to the single-page app.
 - **Database:** MongoDB Atlas.

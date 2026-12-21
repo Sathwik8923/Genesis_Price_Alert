@@ -213,9 +213,11 @@ const Tracked = () => {
 
     const handleDelete = (trackedId) => {
         fetch(`${API_BASE}/tracked/${trackedId}`, { method: "DELETE", headers: { "Authorization": `Bearer ${token}` } })
-            .then(res => res.json())
-            .then(() => setDetails(prev => prev.filter(item => item._id !== trackedId)))
-            .catch(err => console.log(err));
+            .then(res => {
+                if (!res.ok) throw new Error('delete failed');
+                setDetails(prev => prev.filter(item => item._id !== trackedId));
+            })
+            .catch(() => toast.error("Failed to remove product"));
     };
 
     // ✅ Pause / Resume
@@ -226,6 +228,7 @@ const Tracked = () => {
                 headers: { "Authorization": `Bearer ${token}` }
             });
             const data = await res.json();
+            if (!res.ok) throw new Error(data.message);
             setDetails(prev => prev.map(item =>
                 item._id === trackedId ? { ...item, isActive: data.isActive } : item
             ));

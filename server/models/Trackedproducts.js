@@ -29,4 +29,7 @@ const TrackedproductsSchema = mongoose.Schema({
     }
 })
 
+// one user can track a product only once
+TrackedproductsSchema.index({ uid: 1, pid: 1 }, { unique: true });
+
 module.exports = mongoose.model("Trackedproduct",TrackedproductsSchema);
