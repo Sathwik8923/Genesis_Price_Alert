@@ -16,9 +16,16 @@ const signup = async (req, res) => {
         const { name, password } = req.body;
         const email = normalizeEmail(req.body.email);
 
-        const existingUser = await UserModel.findOne({ email });
-        if (existingUser) {
-            return res.status(409).json({ message: 'User already exists', success: false });
+        const passwordHash = await bcrypt.hash(password, 10);
+        const done = { message: "Check your email to finish signing up.", success: true };
+        if (await UserModel.findOne({ email })) {
+            // same reply as a new signup, so nobody can probe which emails are registered
+            sendMail({
+                to: email,
+                subject: 'You already have a DealHunt account',
+                html: `<p>Someone tried to sign up with this email. To get in, use <a href="${FRONTEND_BASE}/forgot-password">Forgot password</a>.</p>`
+            }).catch((e) => console.error('[signup] notice failed:', e.message));
+            return res.status(201).json(done);
         }
 
         const token = makeToken();
@@ -27,7 +34,7 @@ const signup = async (req, res) => {
         const userModel = new UserModel({
             name,
             email,
-            password: await bcrypt.hash(password, 10),
+            password: passwordHash,
             verifyToken: token,
             verifyTokenExpires: expires
         });
@@ -49,7 +56,7 @@ const signup = async (req, res) => {
             });
         }
 
-        res.status(201).json({ message: "Signup successful. Check email to verify.", success: true });
+        res.status(201).json(done);
     } catch (err) {
         console.error('[signup] error:', err);
         res.status(500).json({ message: "Internal server error", success: false });
@@ -58,12 +65,18 @@ const signup = async (req, res) => {
 
 const verifyEmail = async (req, res) => {
     try {
-        const { token } = req.query;
-        const email = normalizeEmail(req.query.email);
+        const { token, password } = req.body;
+        const email = normalizeEmail(req.body.email);
         const user = await UserModel.findOne({ email, verifyToken: token });
 
         if (!user || (user.verifyTokenExpires && user.verifyTokenExpires < Date.now())) {
             return res.status(400).json({ message: "Invalid or expired token", success: false });
+        }
+
+        // Clicking the link is not enough: otherwise someone could sign up with your
+        // email and their password, and your click would activate their account.
+        if (!(await bcrypt.compare(password, user.password))) {
+            return res.status(400).json({ message: "Wrong password. If you didn't create this account, use 'Forgot password' to take it over.", success: false });
         }
 
         user.isVerified = true;
@@ -92,7 +105,7 @@ const login = async (req, res) => {
             return res.status(403).json({ message: "Please verify your email first", success: false, needVerify: true });
         }
         const jwtToken = jwt.sign(
-            { email: user.email, userId: user._id },
+            { email: user.email, userId: user._id, tv: user.tokenVersion || 0 },
             process.env.JWT_SECRET,
             { expiresIn: '24h' }
         );
@@ -151,6 +164,10 @@ const resetPassword = async (req, res) => {
         user.password = await bcrypt.hash(password, 10);
         user.resetToken = undefined;
         user.resetTokenExpires = undefined;
+        user.tokenVersion = (user.tokenVersion || 0) + 1;
+        user.isVerified = true; // the reset link proves they own the email
+        user.verifyToken = undefined;
+        user.verifyTokenExpires = undefined;
         await user.save();
 
         res.status(200).json({ message: "Password updated successfully!", success: true });
@@ -164,8 +181,9 @@ const resendVerification = async (req, res) => {
     try {
         const email = normalizeEmail(req.body.email);
         const user = await UserModel.findOne({ email });
-        if (!user) return res.status(400).json({ message: 'No account found' });
-        if (user.isVerified) return res.status(400).json({ message: 'Already verified' });
+        // same answer either way, so this can't be used to find out who has an account
+        const generic = { message: 'If that account needs verifying, an email was sent' };
+        if (!user || user.isVerified) return res.json(generic);
 
         const token = makeToken();
         user.verifyToken = token;
@@ -179,7 +197,7 @@ const resendVerification = async (req, res) => {
             html: `<p>Click here to verify: <a href="${verifyUrl}">${verifyUrl}</a></p>`
         });
 
-        res.json({ message: 'Verification email resent' });
+        res.json(generic);
     } catch (err) {
         console.error('[resend] error:', err);
         res.status(500).json({ message: "Internal server error" });

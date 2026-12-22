@@ -16,7 +16,9 @@ const PriceAlertHistory = require('./models/PriceAlertHistory');
 const startCron = require('./jobs/cron');
 const runPriceCheck = require('./jobs/runPriceCheck');
 const { closeBrowser } = require('./utils/browser');
-const { normalizeProductUrl } = require('./utils/normalizeUrl');
+const { signProduct } = require('./utils/productSignature');
+const { createCache } = require('./utils/ttlCache');
+const { trackProduct } = require('./Controllers/TrackController');
 const { interleave } = require('./utils/interleave');
 const {
     signup,
@@ -31,7 +33,8 @@ const {
     signupValidation,
     loginValidation,
     forgotPasswordValidation,
-    resetPasswordValidation
+    resetPasswordValidation,
+    verifyValidation
 } = require('./middleware/Validation');
 
 const app = express();
@@ -79,6 +82,23 @@ const safeScrape = async (scraper, name, label) => {
     }
 };
 
+// same search within 5 minutes is answered from memory (empty results are not cached)
+const cachedSearch = createCache({ ttlMs: 5 * 60 * 1000, shouldCache: (data) => data.length > 0 });
+
+const searchStores = async (name) => {
+    const encoded = encodeURIComponent(name);
+    // All four run together; utils/browser.js limits how many pages are open at once.
+    const [amazon, croma, flipkart, reliance] = await Promise.all([
+        safeScrape(scrapeProduct, name, 'Amazon'),
+        safeScrape(scrapingcroma, encoded, 'Croma'),
+        safeScrape(scrapingflipkart, encoded, 'Flipkart'),
+        safeScrape(scrapingReliance, name, 'Reliance'),
+    ]);
+    // Each store lists best match first, so keep that order and mix the stores.
+    const valid = (list) => list.filter(item => item && item.price);
+    return interleave([valid(amazon), valid(flipkart), valid(croma), valid(reliance)]);
+};
+
 app.get('/health', (req, res) => {
     const dbUp = mongoose.connection.readyState === 1;
     res.status(dbUp ? 200 : 503).json({ status: dbUp ? 'ok' : 'db_down', uptime: Math.round(process.uptime()) });
@@ -101,23 +121,8 @@ app.post("/search", searchLimiter, async (req, res) => {
             return res.status(400).json({ error: "Please enter a product name (max 100 characters)." });
         }
         console.log("Search:", name);
-        const encoded = encodeURIComponent(name);
-
-        // All four run together; utils/browser.js limits how many pages are open at once.
-        const [amazon, croma, flipkart, reliance] = await Promise.all([
-            safeScrape(scrapeProduct, name, 'Amazon'),
-            safeScrape(scrapingcroma, encoded, 'Croma'),
-            safeScrape(scrapingflipkart, encoded, 'Flipkart'),
-            safeScrape(scrapingReliance, name, 'Reliance'),
-        ]);
-
-        // Each store already lists its results best-match first. Sorting everything by price would put
-        // accessories and different models on top, so we keep that order and mix the stores:
-        // best match of every store first, then the second best of every store, and so on.
-        // (The UI has a "price: low to high" switch for people who want it.)
-        const valid = (list) => list.filter(item => item && item.price);
-        const data = interleave([valid(amazon), valid(flipkart), valid(croma), valid(reliance)]);
-        res.status(200).json(data);
+        const data = await cachedSearch(name.toLowerCase(), () => searchStores(name));
+        res.status(200).json(data.map((item) => signProduct(item)));
     }
     catch (err) {
         console.error(err);
@@ -125,57 +130,7 @@ app.post("/search", searchLimiter, async (req, res) => {
     }
 });
 
-app.post("/track", authMiddleware, async (req, res) => {
-    try {
-        const detail = req.body?.detail;
-        const targetPrice = Number(req.body?.target_price);
-        if (!detail || !detail.title || !detail.link || !detail.image || !detail.website ||
-            !Number(detail.price) || !(targetPrice > 0)) {
-            return res.status(400).json({ message: "Invalid product or target price" });
-        }
-
-        const pname = detail.title;
-        const purl = normalizeProductUrl(detail.link);
-        const imageurl = detail.image;
-        const currentprice = Number(detail.price);
-        const provider = detail.website;
-        const userId = req.user.userId;
-
-        let existingproduct = await Products.findOne({ purl });
-        if (!existingproduct) {
-            existingproduct = new Products({
-                pname, purl, imageurl, currentprice, website: provider, lastcheckedAt: new Date()
-            });
-            await existingproduct.save();
-        }
-
-        const alreadytracked = await Trackedproducts.findOne({
-            uid: userId,
-            pid: existingproduct._id
-        });
-
-        if (alreadytracked) {
-            return res.status(400).json({ message: "Already tracking this product" });
-        }
-
-        const tracked = new Trackedproducts({
-            uid: userId,
-            pid: existingproduct._id,
-            tprice: targetPrice,
-            website: provider,
-            lastNotifiedPrice: null,
-            isActive: true
-        });
-
-        await tracked.save();
-
-        res.status(201).json({ message: "Product tracked successfully" });
-    }
-    catch (err) {
-        console.error(err);
-        res.status(500).json({ message: "Tracking failed" });
-    }
-});
+app.post("/track", authMiddleware, trackProduct);
 
 app.get("/tracked", authMiddleware, async (req, res) => {
     try {
@@ -270,8 +225,8 @@ app.get('/price-alerts', authMiddleware, async (req, res) => {
 
 app.post("/signup", authLimiter, signupValidation, signup);
 app.post("/login", authLimiter, loginValidation, login);
-app.get("/verify", verifyEmail);
-app.post("/resend", authLimiter, resendVerification);
+app.post("/verify", authLimiter, verifyValidation, verifyEmail);
+app.post("/resend", authLimiter, forgotPasswordValidation, resendVerification);
 app.post("/forgot", authLimiter, forgotPasswordValidation, forgotPassword);
 app.get("/reset", resetEmailVerify);
 app.post("/reset", authLimiter, resetPasswordValidation, resetPassword);

@@ -10,7 +10,10 @@ const Userschema = new mongoose.Schema({
     verifyTokenExpires: Date,
     
     resetToken: String,
-    resetTokenExpires: Date
+    resetTokenExpires: Date,
+
+    // bumped on password reset, which logs out every older session
+    tokenVersion: { type: Number, default: 0 }
 }, {
     timestamps: true
 });

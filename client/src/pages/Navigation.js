@@ -1,58 +1,47 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { handleSuccess } from '../utils';
-import Profile from '../pages/Profile';
-import '../styles/Home.css';
-
-import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faHeart } from '@fortawesome/free-solid-svg-icons';
+import { useEffect, useState } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
 
 const Navigation = () => {
-    const [isProfileOpen, setIsProfileOpen] = useState(false);
-    const navigate = useNavigate();
     const token = localStorage.getItem('token');
-    const user = localStorage.getItem('loggedInUser');
-
-    const handleLogout = () => {
+    const user = localStorage.getItem('loggedInUser') || 'You';
+    const [open, setOpen] = useState(false);
+    const { pathname } = useLocation();
+    useEffect(() => setOpen(false), [pathname]);
+    const logout = () => {
         localStorage.removeItem('token');
         localStorage.removeItem('loggedInUser');
-        handleSuccess('User Logged out');
-        setIsProfileOpen(false);
-        setTimeout(() => {
-            navigate('/login');
-        }, 1000);
+        window.location.assign('/');
     };
     return (
-        <>
-            <nav className="dh-navbar">
-                <Link to="/" className="dh-logo">Deal<span>Hunt</span></Link>
-                
-                <div className="dh-nav-links">
-                    <Link to="/tracked" className="dh-nav-item dh-wishlist-link">
-                        <FontAwesomeIcon icon={faHeart} className="dh-wishlist-icon" size='lg' />
-                    </Link>
-                    {token ? (
-                        <div className="dh-profile-trigger" onClick={() => setIsProfileOpen(true)}>
-                            <div className="dh-avatar">{user?.charAt(0).toUpperCase()}</div>
-                            <span className="dh-user-name">{user}</span>
+        <nav className="nav">
+            <Link to="/" className="logo">Deal<span>Hunt</span></Link>
+            <div className="navlinks">
+                <NavLink to="/" end>Home</NavLink>
+                <a href="/#how">How it works</a>
+                <a href="/#faq">FAQ</a>
+            </div>
+            {token ? (
+                <div className="profile" onKeyDown={(e) => e.key === 'Escape' && setOpen(false)}>
+                    <button className="avatar" aria-expanded={open} aria-label="Account menu" onClick={() => setOpen(!open)}>
+                        <b>{user.charAt(0).toUpperCase()}</b><span>{user.split(' ')[0]}</span>▾
+                    </button>
+                    {open && (
+                        <div className="menu">
+                            <p>Signed in as<strong>{user}</strong></p>
+                            <Link to="/tracked">Tracked products</Link>
+                            <Link to="/price-alerts">Price alerts</Link>
+                            <button onClick={logout}>Log out</button>
                         </div>
-                    ) : (
-                        <>
-                            <Link to="/login" className="dh-auth-btn dh-btn-login">Login</Link>
-                            <Link to="/signup" className="dh-auth-btn dh-btn-signup">Sign Up</Link>
-                        </>
                     )}
                 </div>
-            </nav>
-
-            <Profile 
-                isOpen={isProfileOpen} 
-                onClose={() => setIsProfileOpen(false)} 
-                onLogout={handleLogout}
-                username={user}
-            />
-        </>
+            ) : (
+                <div className="authlinks">
+                    <Link to="/login" className="btn ghost">Log in</Link>
+                    <Link to="/signup" className="btn hot">Sign up</Link>
+                </div>
+            )}
+        </nav>
     );
-}
+};
 
 export default Navigation;

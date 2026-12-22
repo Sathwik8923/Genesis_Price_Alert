@@ -72,8 +72,8 @@ const release = () => {
 const getBrowser = () => {
   if (!browserPromise) {
     const args = [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
+      // the sandbox stays on unless the host can't support it (e.g. inside Docker)
+      ...(process.env.PUPPETEER_NO_SANDBOX === 'true' ? ['--no-sandbox', '--disable-setuid-sandbox'] : []),
       '--disable-dev-shm-usage', // important inside Docker (small /dev/shm)
       '--disable-notifications',
       '--disable-infobars',

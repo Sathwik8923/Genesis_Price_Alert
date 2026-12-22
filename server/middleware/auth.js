@@ -25,9 +25,12 @@ const authMiddleware = async (req, res, next) => {
 
     // 2. Does the user still exist? (a deleted account must not keep working until the token expires)
     try {
-        const userExists = await UserModel.exists({ _id: decoded.userId });
-        if (!userExists) {
+        const user = await UserModel.findById(decoded.userId).select('tokenVersion');
+        if (!user) {
             return res.status(401).json({ message: "User no longer exists" });
+        }
+        if ((decoded.tv || 0) !== (user.tokenVersion || 0)) {
+            return res.status(401).json({ message: "Session expired" });
         }
     } catch (err) {
         // A database problem is NOT the user's fault: answer 503, never 401,

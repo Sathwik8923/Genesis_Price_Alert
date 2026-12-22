@@ -3,6 +3,7 @@ const PriceAlertHistory = require('../models/PriceAlertHistory');
 const sendMail = require('../utils/sendEmail');
 const { buildPriceAlertEmail } = require('../utils/alertEmail');
 const config = require('../config/env');
+const { decideAlert, previousPrice } = require('../utils/alertRules');
 
 const updating_target_prices = async () => {
     const trackedproducts = await Trackedproducts
@@ -18,18 +19,17 @@ const updating_target_prices = async () => {
             if (!tp.pid || !tp.uid) continue;
 
             const newPrice = tp.pid.currentprice;
-            const shouldAlert =
-                tp.tprice >= newPrice &&
-                (tp.lastNotifiedPrice === null || newPrice < tp.lastNotifiedPrice);
+            const action = decideAlert({ price: newPrice, target: tp.tprice, lastNotified: tp.lastNotifiedPrice });
 
-            if (!shouldAlert) continue;
+            if (action === 'reset') {
+                tp.lastNotifiedPrice = null;
+                await tp.save();
+            }
+            if (action !== 'alert') continue;
 
-            const oldPrice = tp.lastNotifiedPrice ?? newPrice;
-
-            // price shown crossed out in the email: the last price we alerted on, else the previous check
-            const history = tp.pid.priceHistory || [];
-            const previousCheck = history.length > 1 ? history[history.length - 2].price : null;
-            const wasPrice = tp.lastNotifiedPrice ?? (previousCheck > newPrice ? previousCheck : null);
+            // crossed-out price: the last price we alerted on, else the last different price we saw
+            const wasPrice = tp.lastNotifiedPrice ?? previousPrice(newPrice, tp.pid.priceHistory);
+            const oldPrice = wasPrice ?? newPrice;
 
             const mail = buildPriceAlertEmail({
                 name: tp.pid.pname,
