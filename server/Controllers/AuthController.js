@@ -16,9 +16,16 @@ const signup = async (req, res) => {
         const { name, password } = req.body;
         const email = normalizeEmail(req.body.email);
 
-        const existingUser = await UserModel.findOne({ email });
-        if (existingUser) {
-            return res.status(409).json({ message: 'User already exists', success: false });
+        const passwordHash = await bcrypt.hash(password, 10);
+        const done = { message: "Check your email to finish signing up.", success: true };
+        if (await UserModel.findOne({ email })) {
+            // same reply as a new signup, so nobody can probe which emails are registered
+            sendMail({
+                to: email,
+                subject: 'You already have a DealHunt account',
+                html: `<p>Someone tried to sign up with this email. To get in, use <a href="${FRONTEND_BASE}/forgot-password">Forgot password</a>.</p>`
+            }).catch((e) => console.error('[signup] notice failed:', e.message));
+            return res.status(201).json(done);
         }
 
         const token = makeToken();
@@ -27,7 +34,7 @@ const signup = async (req, res) => {
         const userModel = new UserModel({
             name,
             email,
-            password: await bcrypt.hash(password, 10),
+            password: passwordHash,
             verifyToken: token,
             verifyTokenExpires: expires
         });
@@ -49,7 +56,7 @@ const signup = async (req, res) => {
             });
         }
 
-        res.status(201).json({ message: "Signup successful. Check email to verify.", success: true });
+        res.status(201).json(done);
     } catch (err) {
         console.error('[signup] error:', err);
         res.status(500).json({ message: "Internal server error", success: false });

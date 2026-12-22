@@ -4,7 +4,6 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faCheckCircle, faTimesCircle, faSpinner, faPaperPlane, faArrowLeft } from '@fortawesome/free-solid-svg-icons';
 import { handleError, handleSuccess } from '../utils';
-import { ToastContainer } from 'react-toastify';
 
 function EmailVerification() {
     const [searchParams] = useSearchParams();
@@ -62,7 +61,7 @@ function EmailVerification() {
     };
 
     return (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-6 bg-[#0f172a] font-['Plus_Jakarta_Sans'] text-center">
+        <div className="fixed inset-0 z-[9999] flex items-center justify-center p-6 bg-[#1b1747]  text-center">
             <div className="bg-white/85 backdrop-blur-xl border border-white/30 rounded-[28px] w-full max-w-[500px] p-10 md:p-14 shadow-2xl">
 
                 {status === 'form' && (
@@ -75,12 +74,12 @@ function EmailVerification() {
                             onChange={(e) => setPassword(e.target.value)}
                             placeholder="Password"
                             required
-                            className="w-full border-2 border-slate-200 focus:border-emerald-500 rounded-xl px-4 py-3 outline-none"
+                            className="w-full border-2 border-slate-200 focus:border-indigo-500 rounded-xl px-4 py-3 outline-none"
                         />
-                        <button type="submit" className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl px-6 py-3 font-bold">
+                        <button type="submit" className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-6 py-3 font-bold">
                             Verify
                         </button>
-                        <Link to="/forgot-password" className="text-emerald-600 font-bold text-sm">
+                        <Link to="/forgot-password" className="text-indigo-600 font-bold text-sm">
                             I didn't sign up, or forgot it
                         </Link>
                     </form>
@@ -88,7 +87,7 @@ function EmailVerification() {
 
                 {status === 'verifying' && (
                     <>
-                        <FontAwesomeIcon icon={faSpinner} className="text-emerald-500 text-6xl mb-6 animate-spin" />
+                        <FontAwesomeIcon icon={faSpinner} className="text-indigo-500 text-6xl mb-6 animate-spin" />
                         <h1 className="text-2xl font-bold mb-2 text-slate-800">Verifying your email...</h1>
                     </>
                 )}
@@ -97,7 +96,7 @@ function EmailVerification() {
                 {status === 'success' && (
                     <div className="flex flex-col items-center justify-center w-full"> 
                         {/* Success Icon */}
-                        <FontAwesomeIcon icon={faCheckCircle} className="text-emerald-500 text-6xl mb-6" />
+                        <FontAwesomeIcon icon={faCheckCircle} className="text-indigo-500 text-6xl mb-6" />
 
                         {/* Success Message */}
                         <h1 className="text-2xl font-bold mb-2 text-slate-800">Verification Success!</h1>
@@ -109,9 +108,9 @@ function EmailVerification() {
                         <div className="flex justify-center w-full"> 
                             <Link
                                 to="/login"
-                                className="group flex items-center gap-2 text-slate-800 font-bold hover:text-emerald-600 transition-all duration-300 no-underline"
+                                className="group flex items-center gap-2 text-slate-800 font-bold hover:text-indigo-600 transition-all duration-300 no-underline"
                             >
-                                <div className="w-10 h-10 rounded-full bg-black flex items-center justify-center transition-all duration-300 group-hover:bg-[#10b981] group-hover:scale-110 shadow-sm">
+                                <div className="w-10 h-10 rounded-full bg-black flex items-center justify-center transition-all duration-300 group-hover:bg-[#6d4aff] group-hover:scale-110 shadow-sm">
                                     <FontAwesomeIcon
                                         icon={faArrowLeft}
                                         className="text-white text-lg transform group-hover:-translate-x-1 transition-transform"
@@ -135,7 +134,7 @@ function EmailVerification() {
                             <button
                                 onClick={handleResend}
                                 disabled={isResending}
-                                className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl px-6 py-4 font-bold flex items-center justify-center gap-2 transition-all shadow-md disabled:opacity-50 w-full max-w-sm"
+                                className="bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl px-6 py-4 font-bold flex items-center justify-center gap-2 transition-all shadow-md disabled:opacity-50 w-full max-w-sm"
                             >
                                 <FontAwesomeIcon
                                     icon={isResending ? faSpinner : faPaperPlane}
@@ -147,9 +146,9 @@ function EmailVerification() {
                             <div className="flex justify-center w-full mt-2">
                                 <Link
                                     to="/login"
-                                    className="group flex items-center gap-2 text-slate-800 font-bold hover:text-emerald-600 transition-all duration-300 no-underline"
+                                    className="group flex items-center gap-2 text-slate-800 font-bold hover:text-indigo-600 transition-all duration-300 no-underline"
                                 >
-                                    <div className="w-10 h-10 rounded-full bg-black flex items-center justify-center transition-all duration-300 group-hover:bg-[#10b981] group-hover:scale-110 shadow-sm">
+                                    <div className="w-10 h-10 rounded-full bg-black flex items-center justify-center transition-all duration-300 group-hover:bg-[#6d4aff] group-hover:scale-110 shadow-sm">
                                         <FontAwesomeIcon
                                             icon={faArrowLeft}
                                             className="text-white text-lg transform group-hover:-translate-x-1 transition-transform"
@@ -161,7 +160,6 @@ function EmailVerification() {
                     </div>
                 )}
             </div>
-            <ToastContainer />
         </div>
     );
 }

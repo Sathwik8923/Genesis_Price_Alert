@@ -14,7 +14,7 @@ function RefreshHandler({ setIsAuthenticated }) {
             clearAuth();
             setAuthNotice('Your session expired. Please log in again.');
             setIsAuthenticated(false);
-            if (location.pathname !== '/login') {
+            if (['/tracked', '/price-alerts'].includes(location.pathname)) {
                 navigate('/login', { replace: true });
             }
             return;
@@ -22,11 +22,10 @@ function RefreshHandler({ setIsAuthenticated }) {
 
         if (token) {
             setIsAuthenticated(true);
-            if (location.pathname === '/' ||
-                location.pathname === '/login' ||
+            if (location.pathname === '/login' ||
                 location.pathname === '/signup'
             ) {
-                navigate('/home', { replace: false });
+                navigate('/', { replace: true });
             }
         } else {
             setIsAuthenticated(false);

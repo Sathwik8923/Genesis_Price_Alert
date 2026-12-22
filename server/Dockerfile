@@ -7,6 +7,7 @@ FROM node:22-bookworm-slim
 #  - keeps `npm ci` fast and the image reproducible
 ENV NODE_ENV=production \
     PUPPETEER_SKIP_DOWNLOAD=true \
+    PUPPETEER_NO_SANDBOX=true \
     PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
 # chromium      : the browser the scrapers drive
