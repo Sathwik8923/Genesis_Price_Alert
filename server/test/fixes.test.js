@@ -58,6 +58,22 @@ test('/track rejects unsigned data and reports duplicates', async (t) => {
   assert.strictEqual(dup.body.message, 'Already tracking this product');
 });
 
+test('target price must be below the current price', async (t) => {
+  const upsert = t.mock.method(Products, 'findOneAndUpdate', async () => ({ _id: 'p1', currentprice: 1000 }));
+  const create = t.mock.method(Trackedproducts, 'create', async () => ({}));
+  for (const target of [1000, 1500]) {
+    const res = reply();
+    await trackProduct({ body: { detail: signProduct(item), target_price: target }, user: { userId: 'u' } }, res);
+    assert.strictEqual(res.code, 400);
+    assert.match(res.body.message, /lower than the current price/);
+  }
+  assert.strictEqual(upsert.mock.callCount(), 0);
+  assert.strictEqual(create.mock.callCount(), 0);
+  const ok = reply();
+  await trackProduct({ body: { detail: signProduct(item), target_price: 999 }, user: { userId: 'u' } }, ok);
+  assert.strictEqual(ok.code, 201);
+});
+
 test('cache shares one run per key', async () => {
   let runs = 0;
   const cache = createCache({ ttlMs: 1000 });

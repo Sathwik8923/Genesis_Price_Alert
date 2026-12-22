@@ -128,6 +128,10 @@ const EditTargetModal = ({ item, onConfirm, onCancel }) => {
             setError('Please enter a valid price greater than 0');
             return;
         }
+        if (price >= item.pid.currentprice) {
+            setError(`Target must be lower than the current price (${formatPrice(item.pid.currentprice)})`);
+            return;
+        }
         onConfirm(price);
     };
 
@@ -279,14 +283,14 @@ const Tracked = () => {
                         <p className="text-slate-500 font-bold">Loading your wishlist...</p>
                     </div>
                 ) : details.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+                    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-6">
                         {details.map((detail, index) => (
                             <div
                                 key={index}
                                 className={`bg-white rounded-2xl border overflow-hidden hover:shadow-xl transition-all duration-300 flex flex-col group ${!detail.isActive ? 'opacity-60 border-slate-200' : 'border-slate-200'}`}
                             >
                                 {/* Image */}
-                                <div className="relative h-64 overflow-hidden bg-slate-50 p-6">
+                                <div className="relative h-56 overflow-hidden bg-slate-50 p-5">
                                     <img src={detail.pid.imageurl} className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-500" alt={detail.pid.pname} />
                                     <div className="absolute top-4 left-4 bg-indigo-500 text-white text-[10px] font-bold px-3 py-1 rounded-full uppercase tracking-wider">
                                         {detail.pid.website}
@@ -337,18 +341,16 @@ const Tracked = () => {
                                             </button>
                                         </div>
 
-                                        {/* Row 2: View Deal */}
-                                        <a
+                                        {/* Row 2: View Deal + Pause/Resume */}
+                                        <div className="grid grid-cols-2 gap-2">
+                                            <a
                                             href={detail.pid.purl}
                                             target="_blank"
                                             rel="noreferrer"
-                                            className="w-full bg-[#1b1747] hover:bg-black text-white py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors no-underline"
+                                            className="bg-[#1b1747] hover:bg-black text-white py-3 rounded-xl font-bold flex items-center justify-center gap-2 transition-colors no-underline"
                                         >
                                             View Deal <FontAwesomeIcon icon={faExternalLinkAlt} className="text-xs" />
                                         </a>
-
-                                        {/* Row 3: Pause/Resume + Remove */}
-                                        <div className="grid grid-cols-2 gap-2">
                                             <button
                                                 onClick={() => handleToggle(detail._id)}
                                                 className={`py-2.5 rounded-xl font-bold flex items-center justify-center gap-1.5 transition-all text-sm border-2 ${detail.isActive
@@ -358,13 +360,15 @@ const Tracked = () => {
                                                 <FontAwesomeIcon icon={detail.isActive ? faPause : faPlay} />
                                                 {detail.isActive ? 'Pause' : 'Resume'}
                                             </button>
-                                            <button
+                                        </div>
+
+                                        {/* Row 3: Remove */}
+                                        <button
                                                 onClick={() => handleDelete(detail._id)}
-                                                className="py-2.5 rounded-xl font-bold flex items-center justify-center transition-all text-sm border-2 border-slate-300 text-slate-600 hover:border-red-500 hover:text-red-500"
+                                                className="w-full py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-red-600 hover:bg-red-50 transition-colors"
                                             >
                                                 Remove
                                             </button>
-                                        </div>
                                     </div>
                                 </div>
                             </div>

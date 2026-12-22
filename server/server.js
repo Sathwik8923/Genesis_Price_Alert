@@ -18,6 +18,7 @@ const runPriceCheck = require('./jobs/runPriceCheck');
 const { closeBrowser } = require('./utils/browser');
 const { signProduct } = require('./utils/productSignature');
 const { createCache } = require('./utils/ttlCache');
+const { targetError } = require('./utils/targetPrice');
 const { trackProduct } = require('./Controllers/TrackController');
 const { interleave } = require('./utils/interleave');
 const {
@@ -188,8 +189,10 @@ app.patch("/tracked/:id/target", authMiddleware, async (req, res) => {
         if (!tprice || isNaN(tprice) || Number(tprice) <= 0) {
             return res.status(400).json({ message: "Invalid target price" });
         }
-        const tp = await Trackedproducts.findOne({ _id: req.params.id, uid: req.user.userId });
+        const tp = await Trackedproducts.findOne({ _id: req.params.id, uid: req.user.userId }).populate('pid', 'currentprice');
         if (!tp) return res.status(404).json({ message: "Item not found" });
+        const tooHigh = targetError(Number(tprice), tp.pid?.currentprice);
+        if (tooHigh) return res.status(400).json({ message: tooHigh });
         tp.tprice = Number(tprice);
         tp.lastNotifiedPrice = null; // reset so it can notify at new target
         await tp.save();

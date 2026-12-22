@@ -21,6 +21,10 @@ const TrackModal = ({ detail, onConfirm, onCancel }) => {
             setError('Please enter a valid price greater than 0');
             return;
         }
+        if (price >= detail.price) {
+            setError(`Target must be lower than the current price (${formatPrice(detail.price)})`);
+            return;
+        }
         onConfirm(price);
     };
 
@@ -39,7 +43,7 @@ const TrackModal = ({ detail, onConfirm, onCancel }) => {
 
                 <label className="block text-sm font-bold text-slate-700 mb-2">Your Target Price (₹)</label>
                 <input
-                    type="number"
+                    type="number" inputMode="numeric" min="1" max={detail.price - 1}
                     placeholder={`e.g. ${Math.floor(detail.price * 0.85)}`}
                     value={targetPrice}
                     onChange={(e) => { setTargetPrice(e.target.value); setError(''); }}
@@ -213,7 +217,7 @@ const Searching = () => {
                         <section className="wrap loading" aria-live="polite">
                             <div className="checking">{STORES.map((s, i) => <span key={s} style={{ animationDelay: `${i * 0.35}s` }}>{s}</span>)}</div>
                             <p className="muted">Checking every store for you. This can take up to 30 seconds.</p>
-                            <div className="grid">{[1, 2, 3, 4].map((i) => <div key={i} className="card skeleton" />)}</div>
+                            <div className="results">{[1, 2, 3, 4].map((i) => <div key={i} className="card skeleton" />)}</div>
                         </section>
                     )}
 
@@ -238,7 +242,7 @@ const Searching = () => {
                                 </select>
                             </div>
                             {!localStorage.getItem('token') && <p className="notice">Tracking prices needs a registered account. Searching stays free for everyone.</p>}
-                            <div className="grid">
+                            <div className="results">
                                 {visible.map((d, i) => (
                                     <article className="card" key={`${d.link}-${i}`} style={{ animationDelay: `${Math.min(i, 8) * 40}ms` }}>
                                         <div className="shot"><img src={d.image} alt="" loading="lazy" /><span className={`tag s-${d.website.split(' ')[0]}`}>{d.website}</span></div>

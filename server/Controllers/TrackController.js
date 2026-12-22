@@ -2,6 +2,7 @@ const Products = require('../models/Products');
 const Trackedproducts = require('../models/Trackedproducts');
 const { normalizeProductUrl } = require('../utils/normalizeUrl');
 const { verifyProduct } = require('../utils/productSignature');
+const { targetError } = require('../utils/targetPrice');
 const { isStoreUrl } = require('../utils/storeUrl');
 
 const trackProduct = async (req, res) => {
@@ -14,6 +15,8 @@ const trackProduct = async (req, res) => {
         if (!verifyProduct(detail)) {
             return res.status(400).json({ message: "These search results are out of date. Please search again." });
         }
+        const tooHigh = targetError(targetPrice, detail.price);
+        if (tooHigh) return res.status(400).json({ message: tooHigh });
         const purl = normalizeProductUrl(detail.link);
         if (!isStoreUrl(purl, detail.website)) {
             return res.status(400).json({ message: "Unsupported store link" });
@@ -35,6 +38,10 @@ const trackProduct = async (req, res) => {
             },
             { upsert: true, returnDocument: 'after' }
         );
+
+        // a stored price can be newer (and lower) than the search result
+        const stale = targetError(targetPrice, product.currentprice);
+        if (stale) return res.status(400).json({ message: stale });
 
         await Trackedproducts.create({
             uid: req.user.userId,
