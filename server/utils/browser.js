@@ -74,6 +74,8 @@ const getBrowser = () => {
     const args = [
       // the sandbox stays on unless the host can't support it (e.g. inside Docker)
       ...(process.env.PUPPETEER_NO_SANDBOX === 'true' ? ['--no-sandbox', '--disable-setuid-sandbox'] : []),
+      // optional: route scraping through a proxy (stores often block datacenter IP addresses)
+      ...(process.env.SCRAPER_PROXY ? [`--proxy-server=${process.env.SCRAPER_PROXY}`] : []),
       '--disable-dev-shm-usage', // important inside Docker (small /dev/shm)
       '--disable-notifications',
       '--disable-infobars',
@@ -119,6 +121,9 @@ async function withPage(fn, options = {}) {
     pagesThisLaunch += 1;
     page.setDefaultTimeout(PAGE_TIMEOUT);
     page.setDefaultNavigationTimeout(PAGE_TIMEOUT);
+    if (process.env.SCRAPER_PROXY_USER) {
+      await page.authenticate({ username: process.env.SCRAPER_PROXY_USER, password: process.env.SCRAPER_PROXY_PASS || '' });
+    }
     if (options.userAgent) await page.setUserAgent(options.userAgent);
     return await fn(page);
   } finally {

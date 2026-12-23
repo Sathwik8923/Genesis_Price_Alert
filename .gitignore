@@ -19,3 +19,6 @@ server/build
 
 # Scraper debug output
 server/debug/
+
+# built website copied into the server image
+server/public

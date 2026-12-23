@@ -1,4 +1,6 @@
 const config = require('./config/env'); // loads .env + validates it (must be first)
+const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const cors = require('cors');
 const mongoose = require('mongoose');
@@ -46,6 +48,7 @@ app.set('trust proxy', config.trustProxy);
 
 app.use(express.json());
 app.use(cors({
+    exposedHeaders: ['X-Store-Status'],
     origin: (origin, cb) => {
         // no Origin header = curl / health checks / server-to-server -> allow
         if (!origin || config.corsOrigins.includes(origin)) return cb(null, true);
@@ -76,10 +79,13 @@ const safeScrape = async (scraper, name, label) => {
         const result = await scraper(name);
         const list = Array.isArray(result) ? result : [];
         console.log(`✅ [${label}] ${list.length} result(s)`);
+        list.state = list.length ? 'ok' : 'empty';
         return list;
     } catch (error) {
         console.error(`❌ [${label}] scraper failed:`, error.message);
-        return [];
+        const failed = [];
+        failed.state = 'failed'; // blocked, timed out or crashed: different from "nothing found"
+        return failed;
     }
 };
 
@@ -97,25 +103,37 @@ const searchStores = async (name) => {
     ]);
     // Each store lists best match first, so keep that order and mix the stores.
     const valid = (list) => list.filter(item => item && item.price);
-    return interleave([valid(amazon), valid(flipkart), valid(croma), valid(reliance)]);
+    const items = interleave([valid(amazon), valid(flipkart), valid(croma), valid(reliance)]);
+    items.status = { Amazon: amazon.state, Flipkart: flipkart.state, Croma: croma.state, 'Reliance Digital': reliance.state };
+    return items;
 };
 
-app.get('/health', (req, res) => {
+const api = express.Router(); // every route below lives here, and is mounted at /api (see the bottom)
+
+const health = (req, res) => {
     const dbUp = mongoose.connection.readyState === 1;
     res.status(dbUp ? 200 : 503).json({ status: dbUp ? 'ok' : 'db_down', uptime: Math.round(process.uptime()) });
-});
+};
+app.get('/health', health);
+api.get('/health', health);
 
 // Lets a free external scheduler (e.g. cron-job.org) trigger the price check
 // on hosts that sleep when idle. Disabled unless CRON_SECRET is set.
-app.post('/internal/run-check', (req, res) => {
+api.post('/internal/run-check', async (req, res) => {
     if (!config.cronSecret || req.get('x-cron-secret') !== config.cronSecret) {
         return res.status(401).json({ message: 'Unauthorized' });
+    }
+    // ?wait=true keeps the request open until the check is done. Use it on hosts such as
+    // Cloud Run that slow the CPU down once a response has been sent.
+    if (req.query.wait === 'true') {
+        await runPriceCheck();
+        return res.json({ message: 'Price check finished' });
     }
     runPriceCheck(); // runs in the background; overlap-guarded
     res.status(202).json({ message: 'Price check triggered' });
 });
 
-app.post("/search", searchLimiter, async (req, res) => {
+api.post("/search", searchLimiter, async (req, res) => {
     try {
         const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
         if (!name || name.length > 100) {
@@ -123,6 +141,11 @@ app.post("/search", searchLimiter, async (req, res) => {
         }
         console.log("Search:", name);
         const data = await cachedSearch(name.toLowerCase(), () => searchStores(name));
+        const status = data.status || {};
+        if (!data.length && Object.values(status).every((v) => v === 'failed')) {
+            return res.status(502).json({ error: "We couldn't reach any store right now. Please try again in a few minutes." });
+        }
+        res.set('X-Store-Status', JSON.stringify(status));
         res.status(200).json(data.map((item) => signProduct(item)));
     }
     catch (err) {
@@ -131,9 +154,9 @@ app.post("/search", searchLimiter, async (req, res) => {
     }
 });
 
-app.post("/track", authMiddleware, trackProduct);
+api.post("/track", authMiddleware, trackProduct);
 
-app.get("/tracked", authMiddleware, async (req, res) => {
+api.get("/tracked", authMiddleware, async (req, res) => {
     try {
         const userId = req.user.userId;
         const products_tracked = await Trackedproducts.find({ uid: userId }).populate("pid");
@@ -152,7 +175,7 @@ app.get("/tracked", authMiddleware, async (req, res) => {
     }
 });
 
-app.delete("/tracked/:id", authMiddleware, async (req, res) => {
+api.delete("/tracked/:id", authMiddleware, async (req, res) => {
     try {
         const deleted = await Trackedproducts.findOneAndDelete({
             _id: req.params.id,
@@ -170,7 +193,7 @@ app.delete("/tracked/:id", authMiddleware, async (req, res) => {
 });
 
 // Pause / Resume tracking
-app.patch("/tracked/:id/toggle", authMiddleware, async (req, res) => {
+api.patch("/tracked/:id/toggle", authMiddleware, async (req, res) => {
     try {
         const tp = await Trackedproducts.findOne({ _id: req.params.id, uid: req.user.userId });
         if (!tp) return res.status(404).json({ message: "Item not found" });
@@ -183,7 +206,7 @@ app.patch("/tracked/:id/toggle", authMiddleware, async (req, res) => {
 });
 
 // Edit target price
-app.patch("/tracked/:id/target", authMiddleware, async (req, res) => {
+api.patch("/tracked/:id/target", authMiddleware, async (req, res) => {
     try {
         const { tprice } = req.body;
         if (!tprice || isNaN(tprice) || Number(tprice) <= 0) {
@@ -203,7 +226,7 @@ app.patch("/tracked/:id/target", authMiddleware, async (req, res) => {
 });
 
 // Price history for a product (for charts)
-app.get('/product/:id/history', authMiddleware, async (req, res) => {
+api.get('/product/:id/history', authMiddleware, async (req, res) => {
     try {
         const product = await Products.findById(req.params.id).select('priceHistory pname');
         if (!product) return res.status(404).json({ message: 'Product not found' });
@@ -213,7 +236,7 @@ app.get('/product/:id/history', authMiddleware, async (req, res) => {
     }
 });
 
-app.get('/price-alerts', authMiddleware, async (req, res) => {
+api.get('/price-alerts', authMiddleware, async (req, res) => {
     try {
         const alerts = await PriceAlertHistory
             .find({ uid: req.user.userId })
@@ -226,13 +249,13 @@ app.get('/price-alerts', authMiddleware, async (req, res) => {
     }
 });
 
-app.post("/signup", authLimiter, signupValidation, signup);
-app.post("/login", authLimiter, loginValidation, login);
-app.post("/verify", authLimiter, verifyValidation, verifyEmail);
-app.post("/resend", authLimiter, forgotPasswordValidation, resendVerification);
-app.post("/forgot", authLimiter, forgotPasswordValidation, forgotPassword);
-app.get("/reset", resetEmailVerify);
-app.post("/reset", authLimiter, resetPasswordValidation, resetPassword);
+api.post("/signup", authLimiter, signupValidation, signup);
+api.post("/login", authLimiter, loginValidation, login);
+api.post("/verify", authLimiter, verifyValidation, verifyEmail);
+api.post("/resend", authLimiter, forgotPasswordValidation, resendVerification);
+api.post("/forgot", authLimiter, forgotPasswordValidation, forgotPassword);
+api.get("/reset", resetEmailVerify);
+api.post("/reset", authLimiter, resetPasswordValidation, resetPassword);
 
 const shutdown = async (signal) => {
     console.log(`${signal} received, shutting down...`);
@@ -242,9 +265,27 @@ const shutdown = async (signal) => {
 process.on('SIGINT', () => shutdown('SIGINT'));
 process.on('SIGTERM', () => shutdown('SIGTERM'));
 
+// ---- mounting -------------------------------------------------------------
+// The Docker image carries the built React app in ./public, so ONE service serves both the
+// site and the API. React's pages (/login, /tracked ...) and the API's routes share names,
+// which is why the API lives under /api. Without a build folder (local development) the API
+// is also available at the root, as before.
+const clientDir = process.env.CLIENT_DIR || path.join(__dirname, 'public');
+const serveClient = process.env.SERVE_CLIENT !== 'false' && fs.existsSync(path.join(clientDir, 'index.html'));
+app.use('/api', api);
+if (serveClient) {
+    app.use(express.static(clientDir, { index: false, maxAge: '1h' }));
+    app.use((req, res, next) => {
+        if (req.method !== 'GET' || req.path.startsWith('/api/')) return next();
+        res.sendFile(path.join(clientDir, 'index.html'));
+    });
+} else {
+    app.use('/', api);
+}
+
 (async () => {
     await connectDB(); // exits the process if the DB is unreachable
-    app.listen(config.port, () => console.log("Listening to port", config.port));
+    app.listen(config.port, () => console.log(`Listening on port ${config.port} (${serveClient ? "serving the website and the API" : "API only"})`));
     if (config.enableCron) {
         startCron();
         console.log("Cron scheduled (every 30 min)");

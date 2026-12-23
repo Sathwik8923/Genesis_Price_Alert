@@ -130,7 +130,7 @@ Check it: `curl http://localhost:8000/health` returns `{"status":"ok",...}`. The
 
 | Variable | Required | Purpose |
 |---|---|---|
-| `REACT_APP_API_URL` | yes in production | Backend URL, no trailing slash. **Baked in at build time**, so redeploy after changing it. Leave empty locally |
+| `REACT_APP_API_URL` | no | Leave empty: the site calls `/api` on its own address. Only set it (with `/api` at the end) if the website is hosted separately. Baked in at build time |
 
 ## API
 
@@ -160,14 +160,7 @@ cd client && npm test
 
 ## Deploying
 
-- If your database predates the unique tracking index, run `node scripts/dedupe-tracked.js` in `server/` once, before starting the new server.
-
-- **Frontend:** a static host such as Vercel. Set `REACT_APP_API_URL` to the backend URL. `client/vercel.json` already routes all paths to the single-page app.
-- **Database:** MongoDB Atlas.
-- **Backend:** needs a host that runs a long-lived container: Chromium needs a few hundred MB of RAM, and the price check runs on a timer. Serverless platforms (including Vercel functions) cannot do this.
-  - On hosts that put idle apps to sleep, set `ENABLE_CRON=false`, set `CRON_SECRET`, and have an external scheduler call `POST /internal/run-check` every 30 minutes.
-  - If the host blocks SMTP ports, use `EMAIL_PROVIDER=brevo`.
-  - Point the host's health check at `/health`.
+See **[DEPLOYMENT.md](DEPLOYMENT.md)**: one Docker image serves the website and the API, with step-by-step instructions for a VM (recommended) and for hosts that sleep, plus what to do if Amazon or Flipkart block your server.
 
 ## Troubleshooting
 

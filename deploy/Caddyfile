@@ -1,0 +1,6 @@
+# Caddy gets and renews the HTTPS certificate by itself.
+# DOMAIN is set in deploy/.env, e.g.  20.1.2.3.sslip.io  (works with no domain of your own)
+{$DOMAIN} {
+	encode gzip
+	reverse_proxy app:8000
+}

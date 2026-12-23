@@ -1,5 +1,5 @@
 # Run the production-style server locally:   docker compose up --build
-# (the React client is NOT in here: it deploys to Vercel; locally use `npm start` in /client)
+# (API only. For the whole site in one image use the Dockerfile in the repo root; see DEPLOYMENT.md)
 services:
   server:
     build: ./server

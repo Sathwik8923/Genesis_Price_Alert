@@ -38,7 +38,7 @@ describe('401 interceptor', () => {
   test('401 from our API while logged in -> clears login, sets notice, redirects to /login', async () => {
     localStorage.setItem('token', 'abc'); localStorage.setItem('loggedInUser', 'Sam');
     respond(401);
-    await window.fetch('/tracked');
+    await window.fetch('/api/tracked');
     expect(localStorage.getItem('token')).toBeNull();
     expect(localStorage.getItem('loggedInUser')).toBeNull();
     expect(consumeAuthNotice()).toMatch(/session expired/i);
@@ -47,14 +47,14 @@ describe('401 interceptor', () => {
 
   test('401 when NOT logged in -> nothing happens', async () => {
     respond(401);
-    await window.fetch('/tracked');
+    await window.fetch('/api/tracked');
     expect(replaceMock).not.toHaveBeenCalled();
   });
 
   test('200 while logged in -> nothing happens', async () => {
     localStorage.setItem('token', 'abc');
     respond(200);
-    await window.fetch('/tracked');
+    await window.fetch('/api/tracked');
     expect(localStorage.getItem('token')).toBe('abc');
     expect(replaceMock).not.toHaveBeenCalled();
   });
@@ -62,7 +62,7 @@ describe('401 interceptor', () => {
   test('503 (DB problem) while logged in -> stays logged in', async () => {
     localStorage.setItem('token', 'abc');
     respond(503);
-    await window.fetch('/tracked');
+    await window.fetch('/api/tracked');
     expect(localStorage.getItem('token')).toBe('abc');
     expect(replaceMock).not.toHaveBeenCalled();
   });

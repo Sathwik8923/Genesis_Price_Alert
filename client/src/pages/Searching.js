@@ -107,7 +107,11 @@ const Searching = () => {
         setIsPending(true);
         window.scrollTo({ top: 0 });
         fetch(`${API_BASE}/search`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: q }) })
-            .then((r) => r.json())
+            .then(async (r) => {
+                const data = await r.json();
+                try { data.status = JSON.parse(r.headers.get('X-Store-Status') || '{}'); } catch { /* header is optional */ }
+                return data;
+            })
             .then((data) => {
                 if (stale) return;
                 if (data.error) setErrorMsg(data.error);
@@ -241,6 +245,11 @@ const Searching = () => {
                                     <option value="price">Price: low to high</option>
                                 </select>
                             </div>
+                            {Object.entries(details.status || {}).filter(([, v]) => v === 'failed').length > 0 && (
+                                <p className="notice warn" role="status">
+                                    Couldn't reach {Object.entries(details.status).filter(([, v]) => v === 'failed').map(([k]) => k).join(', ')} right now. Showing the other stores.
+                                </p>
+                            )}
                             {!localStorage.getItem('token') && <p className="notice">Tracking prices needs a registered account. Searching stays free for everyone.</p>}
                             <div className="results">
                                 {visible.map((d, i) => (

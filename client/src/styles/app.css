@@ -120,3 +120,4 @@ a{color:inherit}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto}.vcard .line{stroke-dashoffset:0}}
 .App{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column}.App>main,.App>.pb-20{flex:1 0 auto;width:100%}.App>.foot{flex-shrink:0}
 .App>.pagehead{width:100%}
+.notice.warn{background:#fff4e5;color:#9a5b00}

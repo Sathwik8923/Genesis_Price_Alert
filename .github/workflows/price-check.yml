@@ -1,0 +1,21 @@
+# OPTIONAL. Only needed when the host sleeps when idle (Render, Cloud Run, Koyeb ...).
+# Wakes the server and runs the price check every 30 minutes (GitHub may delay runs by a few minutes).
+# Add two repository secrets:  APP_URL (https://your-site, no trailing slash)  and  CRON_SECRET.
+# On the server set ENABLE_CRON=false and the same CRON_SECRET.
+name: price-check
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+  workflow_dispatch:
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger the price check
+        env:
+          APP_URL: ${{ secrets.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$CRON_SECRET" ]; then echo "APP_URL / CRON_SECRET not set, skipping"; exit 0; fi
+          curl --fail --silent --show-error --max-time 900 --retry 2 --retry-delay 30 \
+            -X POST -H "x-cron-secret: $CRON_SECRET" "$APP_URL/api/internal/run-check?wait=true"
